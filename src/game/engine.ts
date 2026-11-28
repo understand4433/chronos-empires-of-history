@@ -1,0 +1,128 @@
+import {command, schema} from './model.ts';
+import type {World,Country,Ledger,Command} from './model.ts';
+import {byId,techNames,clamp,lands,fmt,date,defs,allPlaces,pair,start} from './catalog.ts';
+import {checkpoint,plan,metric,settle,emptyLedger,merge,random,log,money,characters} from './world.ts';
+import {agent,conflicts,diplomacy,enact,resolve,transfer,heir} from './politics.ts';
+function construction(w:World,c:Country,l:Ledger){
+ for(const t of c.projects){
+ if(t.paused)continue;const p=w.provinces[t.place];
+ const due=Math.ceil((t.cost-t.paid)/(t.months-t.done));
+ if(c.cash+l.tax+l.customs+l.assets-l.admin-l.social-l.education-l.works-l.interest-l.investment<due||p.pop<500)continue;
+ t.paid+=due;l.investment+=due;t.done++;
+ if(t.done<t.months)continue;
+ if(techNames[t.kind]){c.tech.push(t.kind);c.economy+=2;if(w.opts.player===c.id&&!w.pending)w.pending={kind:'discovery',title:'Научное открытие',body:'Завершено исследование «'+techNames[t.kind]+'». Совет решает, как использовать результаты.'};}
+ else p.buildings.push(t.kind);
+ if(t.kind==='school'||t.kind==='academy')p.school=clamp(p.school+(t.kind==='school'?3:7));
+ if(t.kind==='clinic')p.health=clamp(p.health+8);
+ if(t.kind==='road'){p.infra=clamp(p.infra+9);c.trade=clamp(c.trade+2)}
+ if(t.kind==='port')c.trade=clamp(c.trade+6);
+ if(t.kind==='granary')p.grain+=35;
+ if(t.kind==='watch')c.defence=clamp(c.defence+7);
+ log(w,c.id,'Завершено: '+t.name+' · '+p.city+'.');
+ }
+ c.projects=c.projects.filter(t=>t.done<t.months);
+}
+function monthly(w:World,c:Country,yearPlan:Ledger){
+ const ps=lands(w,c.id),l=emptyLedger(c.cash);
+ const keys=['tax','customs','assets','admin','social','education','works','interest'] as const;
+ for(const k of keys){const m=w.at%12;l[k]=Math.floor(yearPlan[k]*(m+1)/12)-Math.floor(yearPlan[k]*m/12);}
+ construction(w,c,l);settle(w,c,l);
+ if(c.debt>c.baseRevenue*2.1&&w.at-c.defaultAt>60){c.defaultAt=w.at;const forgiven=Math.round(c.debt*.5);c.debt-=forgiven;c.stability=clamp(c.stability-15);c.economy=Math.max(30,c.economy*.93);log(w,c.id,'Банкротство. Кредиторы списали '+fmt(forgiven)+' ₽ основного долга.');
+ if(c.id===w.opts.player&&!w.pending)w.pending={kind:'default',title:'Государственное банкротство',body:'Часть долга списана. Кредиторы требуют план восстановления бюджета.'};}
+ const conflict=w.wars.some(t=>t.a===c.id||t.b===c.id),season=Math.sin((w.at%12-5)*Math.PI/6),noise=random(w)-.5;
+ let production=0,demand=0,migrants=0;
+ for(const p of ps){
+ const schools=p.buildings.includes('school')||p.buildings.includes('academy');
+ p.school=clamp(p.school+(.001+(schools?.021:0)+(c.tech.includes('press')?.017:0))*(1-p.school/100));
+ const food=1+(p.infra-35)/250+season*.12+noise*.15-(conflict?.12:0);
+ p.grain=clamp(p.grain*.987+1+(food-1)*4+(p.buildings.includes('granary')?.3:0),0,170);
+ const births=p.pop*(.032+p.health*.000035)/12,deaths=p.pop*(.0315-p.health*.00013+(conflict?.007:0)+Math.max(0,45-p.grain)*.00025)/12;
+ const migration=Math.round(p.pop*(c.stability-64)*.0000015);migrants+=migration;
+ p.pop=Math.max(1,Math.round(p.pop+births-deaths+migration));
+ p.urban=clamp(p.urban+(p.infra/1000-p.urban/650)*.15,1,94);
+ production+=p.pop*food*(1+p.infra/1000);demand+=p.pop*(1+p.urban/650);
+ }
+ c.production=production;c.demand=demand;c.migration=migrants;
+ c.prices=clamp(c.prices*(1+clamp((demand-production)/Math.max(demand,1),-.3,.3)*.009)+(.99-c.prices)*.003,.65,3);
+ const target=85+ps.reduce((s,p)=>s+p.infra*.45+p.school*.6,0)/ps.length+c.tech.length*8+(c.trade-60)*.16;
+ c.economy=clamp(c.economy+(target-c.economy)*.004+noise*.07-(c.tax-1)*.05-(conflict?.065:0),20,320);
+ c.stability=clamp(c.stability+(68-(c.tax-1)*45-(conflict?17:0)-Math.max(0,c.debt/c.baseRevenue-1)*10-c.stability)*.012+noise*.13,0,100);
+ c.knowledge=clamp(c.knowledge+(.022+ps.reduce((a,p)=>a+p.school,0)/ps.length*.002)*(1+c.people[c.ruler].skill/150),0,100);
+ const strength=40+c.defence*.45+c.economy*.15+c.authority*.16+Math.sqrt(ps.reduce((s,p)=>s+p.pop,0)/320000)*7;
+ c.power+=.01*(strength-c.power);characters(w,c);return l;
+}
+function report(w:World,from:number,opening:ReturnType<typeof metric>,balance:Ledger,logStart:number){
+ const id=w.opts.player,c=w.countries[id],m=metric(w,c),ps=lands(w,id);
+ const entries=w.journal.slice(logStart).filter(e=>e.actor===id);const list=(arr:string[])=>arr.slice(-8).join(' • ')||'Без изменений за период.';
+ const lines:[string,string][]=[
+ ['Паспорт государства',c.name+' · '+c.form+' · '+(ps.length?w.provinces[c.capital].city:'утрачена столица')],
+ ['Хронология',list(entries.map(e=>date(e.at)+' — '+e.text))],['Исполнение указов',list(w.journal.filter(e=>e.actor===id&&e.at>=from&&e.text.startsWith('Подписан')).map(e=>e.text))],
+ ['Экономика','Индекс '+fmt(opening.economy,2)+' → '+fmt(m.economy,2)+'. Уровень цен '+fmt(c.prices*100,1)+'% от начального.'],
+ ['Бюджет',fmt(balance.open)+' + '+fmt(balance.income)+' − '+fmt(balance.expense)+' + '+fmt(balance.loans)+' − '+fmt(balance.repaid)+' + ('+fmt(balance.other)+') = '+fmt(balance.close)+' ₽.'],
+ ['Демография',fmt(opening.pop)+' → '+fmt(m.pop)+' жителей. Грамотность '+fmt(m.literacy,2)+'%.'],
+ ['Внутренняя политика','Стабильность '+fmt(m.stability,1)+'/100. Авторитет '+fmt(c.authority)+'/100.'],
+ ['Международные отношения','Договоры: '+w.treaties.filter(t=>[t.a,t.b].includes(id)).length+'. Конфликты: '+w.wars.filter(t=>[t.a,t.b].includes(id)).length+'.'],
+ ['Правящая семья',c.people[c.ruler].name+' · '+c.people[c.ruler].house+'. Возраст '+Math.floor((w.at-c.people[c.ruler].born)/12)+'.'],
+ ['Наука',fmt(c.knowledge,1)+' единиц знаний. Открытия: '+(c.tech.map(t=>techNames[t]).join(', ')||'пока нет')+'.'],
+ ['Строительство',list(entries.filter(e=>e.text.startsWith('Завершено')).map(e=>e.text))],
+ ['Национальные проекты',list(c.projects.map(t=>t.name+' · '+Math.floor(t.done/t.months*100)+'%'))],
+ ['Мировой рейтинг','Место по мощи: '+(1+Object.values(w.countries).filter(o=>lands(w,o.id).length&&o.power>c.power).length)+'.'],
+ ['Риски и возможности',c.debt>c.baseRevenue?'Высокая долговая нагрузка.':c.cash<c.baseCost/6?'Кассовый резерв меньше двух месяцев расходов.':c.stability<50?'Внутренние противоречия усилились.':'Казна позволяет планировать долгосрочные вложения.'],
+ ['Решения совета',w.pending?.title||'Доступен новый пакет указов.']];
+ w.reports.push({from,to:w.at,actor:id,lines,balance});
+}
+export function advance(w:World,months:number){
+ if(w.pending)throw Error('Сначала рассмотрите срочное событие');
+ const c=w.countries[w.opts.player],begin=w.at,m=metric(w,c),idx=w.journal.length,total=emptyLedger(c.cash);
+ if(!lands(w,c.id).length)throw Error('Выберите другую державу');
+ const limit=w.opts.endYear*12;if(w.at>=limit)throw Error('Кампания завершена. Можно продлить её в разделе государства.');
+ const steps=Math.min(months,limit-w.at);
+ for(let i=0;i<steps;i++){
+ for(const o of Object.values(w.countries)){if(!lands(w,o.id).length)continue;const l=monthly(w,o,plan(w,o));if(o===c)merge(total,l);}
+ w.at++;conflicts(w);
+ if(w.at%12===2){for(const o of Object.values(w.countries))agent(w,o);checkpoint(w);}
+ if(!w.pending&&w.opts.events!=='Отключены'&&random(w)<({'Редкие':.001,'Обычные':.004,'Частые':.016}[w.opts.events])){
+ const harvest=random(w)<.5;if(harvest)for(const p of lands(w,c.id))p.grain=Math.max(0,p.grain-18);
+ w.pending={kind:harvest?'harvest':'petition',title:harvest?'Скудный урожай':'Прошение городских общин',body:harvest?'Запасы зерна сократились. Общины просят открыть государственные склады.':'Купцы и ремесленники просят средств на помощь нуждающимся семьям.'};log(w,c.id,w.pending.title);}
+ if(w.pending||!lands(w,c.id).length)break;
+ }
+ w.remaining=steps-(w.at-begin);checkpoint(w);report(w,begin,m,total,idx);
+}
+export function apply(w:World,input:Command){
+ const cmd=command.parse(input),c=w.countries[w.opts.player];
+ if(w.pending&&cmd.type!=='event'&&cmd.type!=='switch')throw Error('Рассмотрите событие совета');
+ if(!lands(w,c.id).length&&cmd.type!=='switch')throw Error('Выберите другую державу');
+ switch(cmd.type){
+ case 'turn':advance(w,cmd.months);break;
+ case 'event':resolve(w,cmd.choice);break;
+ case 'decrees':enact(w,c,cmd.ids,cmd.place||c.capital);break;
+ case 'diplomacy':diplomacy(w,c,cmd);break;
+ case 'heir':heir(w,c,cmd.action);break;
+ case 'custom':if(!byId[cmd.kind]?.months)throw Error('Неверная основа проекта');enact(w,c,[cmd.kind],cmd.place,cmd.name.trim());break;
+ case 'project':{const t=c.projects[cmd.index];if(!t)throw Error('Проект не найден');
+ if(cmd.action==='pause')t.paused=!t.paused;else if(cmd.action==='cancel')c.projects.splice(cmd.index,1);else{if(t.months>120)throw Error('Достигнут предел сметы');t.cost+=Math.ceil(t.cost*.25);t.months+=6;const p=w.provinces[t.place];p.infra=clamp(p.infra+0);}
+ log(w,c.id,'Изменён проект «'+t.name+'»: '+({pause:t.paused?'приостановлен':'возобновлён',cancel:'отменён',expand:'смета увеличена'}[cmd.action])+'.');break;}
+ case 'city':{const p=w.provinces[cmd.place];if(p?.owner!==c.id)throw Error('Требуется собственная провинция');if(cmd.action==='capital'){money(w,c,1500);c.capital=p.id;}else if(cmd.action==='rename')p.city=cmd.name.trim();else{if(p.buildings.includes('borough'))throw Error('Посад уже основан');money(w,c,1800);p.buildings.push('borough');p.urban=clamp(p.urban+2);p.infra=clamp(p.infra+3);}log(w,c.id,cmd.action==='capital'?'Столица перенесена в '+p.city+'.':cmd.action==='rename'?'Город получил имя '+p.city+'.':'Основан посад «'+cmd.name+'» при городе '+p.city+'.');break;}
+ case 'government':{if(c.stability<50)throw Error('Требуется стабильность не ниже 50');if(cmd.form==='Империя'&&(lands(w,c.id).length<5||c.authority<60))throw Error('Для империи нужны 5 провинций и авторитет 60');money(w,c,1800);c.form=cmd.form;c.name=cmd.name.trim();c.stability=clamp(c.stability-8);c.authority=clamp(c.authority+3);log(w,c.id,'Принята государственная грамота. '+c.name+' · '+c.form+'.');break;}
+ case 'director':{if(w.opts.mode!=='Режим режиссёра')throw Error('Требуется режим режиссёра');if(cmd.event==='Расцвет'){c.economy+=10;c.stability=clamp(c.stability+8)}else if(cmd.event==='Кризис власти')c.stability=clamp(c.stability-28);else if(cmd.event==='Неурожай'){for(const p of lands(w,c.id))p.grain*=.5;}else{const p=lands(w,c.id).find(p=>p.id!==c.capital);if(!p)throw Error('Нужна вторая провинция');const recipient=Object.values(w.countries).filter(o=>o!==c).sort((a,b)=>Number(!!lands(w,a.id).length)-Number(!!lands(w,b.id).length))[0];transfer(w,p.id,recipient.id);}
+ log(w,c.id,'Режиссёрское событие: '+cmd.event+'.');break;}
+ case 'switch':if(lands(w,c.id).length&&w.opts.mode!=='Режим режиссёра')throw Error('Смена державы доступна после распада или в режиме режиссёра');if(!lands(w,cmd.target).length)throw Error('Держава отсутствует');w.opts.player=cmd.target;w.pending=null;w.remaining=0;w.lastSigned={};log(w,cmd.target,'Игрок принял управление державой.');break;
+ case 'extend':if(cmd.year<=w.opts.endYear)throw Error('Новый год окончания должен быть позднее');w.opts.endYear=cmd.year;break;
+ }
+ if(cmd.type!=='turn')checkpoint(w);w.rev++;return w;
+}
+export function validate(raw:unknown):World{
+ const w=schema.parse(raw);
+ if(w.at<start||w.at>w.opts.endYear*12||!w.countries[w.opts.player])throw Error('Нарушена хронология кампании');
+ if(Object.keys(w.countries).length!==Object.keys(defs).length||Object.keys(w.provinces).length!==Object.keys(allPlaces).length)throw Error('Неполный состав мира');
+ for(const [id,p] of Object.entries(w.provinces))if(!allPlaces[id]||p.id!==id||!w.countries[p.owner])throw Error('Повреждена провинция');
+ for(const [id,c] of Object.entries(w.countries)){
+ if(!defs[id]||id!==c.id||!c.people[c.ruler]||c.heir!==null&&!c.people[c.heir]||!w.history[id]?.length||!w.annual[id]||!allPlaces[c.capital]||lands(w,id).length&&w.provinces[c.capital].owner!==id||c.tech.some(t=>!techNames[t]))throw Error('Повреждена держава');
+ if(c.projects.some(t=>!byId[t.kind]||w.provinces[t.place]?.owner!==id||t.paid>t.cost||t.done>=t.months))throw Error('Повреждён проект');
+ for(const l of Object.values(w.annual[id]))if(l.close!==l.open+l.income-l.expense+l.loans-l.repaid+l.other)throw Error('Неверный финансовый баланс');
+ }
+ for(const t of [...w.treaties,...w.wars])if(!w.countries[t.a]||!w.countries[t.b]||t.a===t.b)throw Error('Неизвестный участник договора');
+ if(w.pending?.kind==='peace'&&!w.wars.some(t=>pair(t.a,t.b)===pair(w.opts.player,w.pending!.target||'')))throw Error('Не найден конфликт');
+ return w;
+}
+
