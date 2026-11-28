@@ -1,0 +1,24 @@
+{
+  "name": "chronos-empires",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:ui": "node tests/ui.mjs",
+    "start": "node server/start.mjs"
+  },
+  "dependencies": {
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "playwright-core": "1.65.1",
+    "polygon-clipping": "^0.15.7",
+    "typescript": "~5.9.3",
+    "vite": "7.3.8"
+  }
+}
