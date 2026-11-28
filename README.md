@@ -2,6 +2,16 @@
 
 Русскоязычная однопользовательская глобальная стратегия для Windows x64. Версия 0.1.0 — играбельная альфа. Кампания начинается 1 марта 1400 года. Игрок ведёт державу через указы, развитие провинций, торговлю, династические решения и переговоры. Симуляция, шрифты, музыка, карта и сохранения работают офлайн.
 
+## Скачать для Windows x64
+
+**[Скачать установщик Chronos 0.1.0](https://github.com/understand4433/chronos-empires-of-history/releases/download/v0.1.0/Chronos-Setup.exe)** и запустить его. После установки игра появится в меню «Пуск».
+
+**[Скачать переносную версию ZIP](https://github.com/understand4433/chronos-empires-of-history/releases/download/v0.1.0/Chronos-Windows-x64.zip)**, распаковать архив целиком и запустить `Chronos-Windows\Chronos.exe`.
+
+[Страница релиза и контрольные суммы](https://github.com/understand4433/chronos-empires-of-history/releases/tag/v0.1.0)
+
+![Политическая карта и государственные показатели Новгородской республики в марте 1400 года](docs/atlas.png)
+
 ## Запуск игры
 
 Откройте `Chronos.exe` в папке `Chronos-Windows`. Рядом с EXE должны находиться папки `app`, `licenses` и библиотеки окна. Для установки в профиль Windows запустите отдельный файл `Chronos-Setup.exe`. Установщик создаёт пункт «Chronos - Empires of History» в меню «Пуск». Сборка рассчитана на Windows x64 с Microsoft Edge WebView2 Runtime и .NET Framework 4.8. Node.js входит в комплект.
