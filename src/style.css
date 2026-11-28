@@ -1,0 +1,1503 @@
+@font-face {
+  font-family: Atlas;
+  src: url("/Display.ttf") format("truetype");
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Chronicle;
+  src: url("/Interface.ttf") format("truetype");
+  font-weight: 200 900;
+  font-display: swap;
+}
+:root {
+  --bg: #142025;
+  --ink: #eee8d8;
+  --muted: #b6bbaf;
+  --gold: #c8aa74;
+  --line: #3e4845;
+  --scale: 1;
+  color-scheme: dark;
+  font:
+    calc(16px * var(--scale))/1.35 Chronicle,
+    "Segoe UI",
+    sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+}
+button,
+.filebtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 2.4rem;
+  padding: 0.45rem 0.83rem;
+  background: #243233;
+  color: var(--ink);
+  border: 1px solid #52605a;
+  cursor: pointer;
+  transition:
+    background 0.14s,
+    border-color 0.14s,
+    color 0.14s;
+}
+button:hover:not(:disabled),
+.filebtn:hover {
+  background: #35423e;
+  border-color: #b29d71;
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button:disabled {
+  opacity: 0.39;
+  cursor: default;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+summary:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #f2c87f;
+  outline-offset: 2px;
+}
+button.gold {
+  background: linear-gradient(115deg, #dcc38e, #bca16c);
+  border-color: #e4cb96;
+  color: #232820;
+  font-weight: 650;
+  box-shadow: inset 0 0 0 2px #514c3625;
+}
+button.gold:hover:not(:disabled) {
+  background: #edd4a1;
+  color: #16221f;
+}
+.iconbtn {
+  width: 2.4rem;
+  padding: 0.4rem;
+  background: transparent;
+}
+.on {
+  color: #ead19b !important;
+  background: #33403b !important;
+}
+svg {
+  flex-shrink: 0;
+}
+h1,
+h2,
+h3,
+strong,
+p,
+figure {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font-family: Atlas, Georgia, serif;
+  font-weight: 600;
+}
+h2 {
+  font-size: 2.2rem;
+  line-height: 1.05;
+}
+h3 {
+  font-size: 1.55rem;
+  color: #e9d9b8;
+  line-height: 1.12;
+}
+small {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+strong {
+  font-weight: 600;
+}
+button small,
+.pair small,
+.entry small {
+  display: block;
+}
+p {
+  line-height: 1.55;
+}
+.muted,
+.legend {
+  color: var(--muted);
+}
+.warn,
+.error {
+  color: #e0a68d !important;
+}
+.positive {
+  color: #a8c9a9;
+}
+.plain {
+  background: transparent;
+  border: none;
+  color: var(--gold);
+  justify-content: flex-start;
+  padding: 0.25rem 0;
+  min-height: 1.7rem;
+}
+.family-tree {
+  border: 1px solid var(--line);
+  padding: 0.9rem;
+  background: #19272a;
+  margin: 0.65rem 0;
+}
+.kin-branch {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+}
+.kin-branch i {
+  height: 1rem;
+  border-left: 1px solid var(--gold);
+}
+.kin-focus,
+.kin-node {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.1rem;
+}
+.kin-focus {
+  border: 1px solid #ad9569;
+  padding: 0.6rem;
+  background: #354039;
+  color: #ead7b0;
+}
+.kin-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0.4rem 0;
+}
+.kin-node {
+  padding: 0.4rem 0.7rem;
+}
+.family-tree label {
+  display: grid;
+  gap: 0.3rem;
+  margin-bottom: 0.7rem;
+}
+.swatches,
+.herald {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0.8rem 0;
+}
+.swatches button {
+  width: 1.85rem;
+  height: 1.85rem;
+  padding: 0;
+  min-height: 0;
+  color: white;
+}
+.swatches button[aria-pressed="true"] {
+  border: 2px solid #f4db9e;
+}
+.banner {
+  width: 5.4rem;
+  height: 3.1rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid #d2bd8a;
+}
+.banner-Перевязь {
+  background-image: linear-gradient(
+    135deg,
+    transparent 37%,
+    #e3c89a88 37% 59%,
+    transparent 59%
+  );
+}
+.banner-Пояс {
+  background-image: linear-gradient(
+    0deg,
+    transparent 37%,
+    #e3c89a88 37% 59%,
+    transparent 59%
+  );
+}
+.banner-Столб {
+  background-image: linear-gradient(
+    90deg,
+    transparent 37%,
+    #e3c89a88 37% 59%,
+    transparent 59%
+  );
+}
+.boot {
+  height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  color: var(--gold);
+}
+.boot h1 {
+  font-size: 4rem;
+}
+.boot p {
+  color: var(--ink);
+}
+.mainmenu {
+  height: 100dvh;
+  min-height: 36rem;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #121f22;
+}
+.painting,
+.menu-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.painting {
+  left: 20%;
+  background: url("/novgorod.jpg") center 46% / cover;
+  filter: saturate(0.78) contrast(1.04);
+}
+.menu-shade {
+  background:
+    linear-gradient(
+      90deg,
+      #111b20 0%,
+      #141e22 20%,
+      #172226f2 31%,
+      #1a2427bd 43%,
+      #1e23293b 66%,
+      #171a2305 82%
+    ),
+    linear-gradient(
+      0deg,
+      #111b20 0%,
+      #172026a3 13%,
+      transparent 39%,
+      transparent 77%,
+      #171b20a6
+    );
+}
+.menu-top,
+.menu-footer {
+  position: absolute;
+  left: 4.4%;
+  right: 4.4%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #e0c99d;
+  letter-spacing: 0.17em;
+}
+.menu-top {
+  top: 3.3%;
+  border-bottom: 1px solid #dac8a742;
+  padding-bottom: 1rem;
+}
+.menu-top > span {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.menu-top small,
+.menu-footer {
+  font-size: 0.67rem;
+  color: #d5cfbd;
+}
+.menu-footer {
+  bottom: 2.7%;
+  border-top: 1px solid #dac8a74d;
+  padding-top: 0.8rem;
+}
+.menu-footer span:nth-child(2) {
+  color: var(--gold);
+}
+.menu-content {
+  position: absolute;
+  left: 8%;
+  top: 50%;
+  transform: translateY(-48%);
+  width: clamp(18.8rem, 26vw, 33rem);
+}
+.wordmark {
+  width: 100%;
+  color: #f0e3bd;
+  text-align: left;
+  margin-bottom: clamp(1.3rem, 3vh, 3rem);
+}
+.wordmark h1 {
+  font-family: Atlas, Georgia, serif;
+  font-weight: 500;
+  font-variant: small-caps;
+  font-size: clamp(5rem, 7.9vw, 10rem);
+  letter-spacing: -0.065em;
+  line-height: 0.9;
+  text-shadow: 0 3px 20px #0006;
+}
+.subtitle {
+  font-family: Atlas, Georgia, serif;
+  letter-spacing: 0.31em;
+  font-size: clamp(0.8rem, 1.2vw, 1.6rem);
+  margin: 0.65rem 0 0 0.2rem;
+}
+.ruleorn {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 55%;
+  color: var(--gold);
+  font-size: 1.3rem;
+  margin-bottom: 0.4rem;
+}
+.ruleorn i {
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, transparent, #a78e61);
+}
+.ruleorn i:last-child {
+  transform: rotate(180deg);
+}
+.mainmenu nav {
+  display: grid;
+  gap: 0.09rem;
+  width: min(100%, 24rem);
+}
+.mainmenu nav > button {
+  min-height: 2.42rem;
+  justify-content: flex-start;
+  padding: 0.5rem 0.85rem;
+  background: transparent;
+  border: 1px solid transparent;
+  font-size: 1.02rem;
+  color: #eee6d2;
+}
+.mainmenu nav > button svg {
+  color: var(--gold);
+}
+.mainmenu nav > button.menu-primary {
+  background: linear-gradient(90deg, #d9c291, #bda373);
+  color: #202723;
+  border: 1px solid #e3cd9b;
+  margin-bottom: 0.4rem;
+  min-height: 2.85rem;
+}
+.mainmenu nav > button.menu-primary svg {
+  color: #303729;
+}
+.menu-primary svg:last-child {
+  margin-left: auto;
+}
+.menu-secondary {
+  margin-top: 0.6rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid #b59d6a66;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.1rem;
+}
+.menu-secondary button {
+  background: none;
+  border: 1px solid transparent;
+  min-height: 2rem;
+  justify-content: flex-start;
+  color: #ccc9b9;
+  font-size: 0.92rem;
+  padding: 0.2rem 0.65rem;
+}
+.art-credit {
+  position: absolute;
+  right: 5.5%;
+  bottom: 12%;
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  color: #f4e5c7;
+  text-shadow: 0 2px 8px #000;
+}
+.art-credit span {
+  font:
+    italic 600 2.5rem/1 Atlas,
+    Georgia,
+    serif;
+}
+.art-credit small {
+  color: #eee1c7;
+  letter-spacing: 0.1em;
+  margin: 0.4rem 0;
+}
+.modal {
+  width: min(34rem, 94vw);
+  max-height: 90dvh;
+  color: var(--ink);
+  background: linear-gradient(140deg, #263235, #182428 80%);
+  border: 1px solid #938364;
+  padding: 0;
+  box-shadow: 0 2rem 9rem #000b;
+}
+.modal.wide {
+  width: min(46rem, 94vw);
+}
+.modal::backdrop {
+  background: #080f13bd;
+  backdrop-filter: blur(4px);
+}
+.modal > header,
+.management > header,
+.atlas-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.modal > header {
+  padding: 1.05rem 1.4rem;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: #202d30;
+  z-index: 2;
+}
+.modal > header h2 {
+  font-size: 1.95rem;
+}
+.modalbody {
+  padding: 1.3rem 1.5rem 1.55rem;
+}
+.modalbody p,
+.management-body p {
+  margin: 0.7rem 0;
+}
+.modalbody h3,
+.management-body h3 {
+  margin: 1.2rem 0 0.65rem;
+}
+.modalbody h3:first-child {
+  margin-top: 0;
+}
+.modalbody label,
+.management-body > label,
+.management-body > div > label,
+.form-grid label {
+  display: flex;
+  flex-direction: column;
+  color: #c7c7b7;
+  gap: 0.28rem;
+  font-size: 0.9rem;
+  margin: 0.45rem 0;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 1rem;
+}
+label.check {
+  flex-direction: row;
+  align-items: center;
+}
+input,
+textarea,
+select {
+  max-width: 100%;
+  color: #efe9d7;
+  background: #142125;
+  border: 1px solid #52605b;
+  border-radius: 2px;
+  min-height: 2.35rem;
+  padding: 0.4rem 0.58rem;
+}
+input[type="checkbox"] {
+  min-height: 0;
+  accent-color: #c8aa74;
+}
+input[type="range"] {
+  accent-color: #c8aa74;
+}
+textarea {
+  width: 100%;
+  min-height: 4.7rem;
+  resize: vertical;
+}
+.scenario-hero {
+  min-height: 9.5rem;
+  background:
+    linear-gradient(0deg, #142023f5, transparent 95%),
+    url("/novgorod.jpg") center 39% / cover;
+  display: flex;
+  align-items: flex-end;
+  padding: 1rem;
+  border: 1px solid #877958;
+  margin-bottom: 1rem;
+}
+.scenario-hero small,
+.management > header small,
+.atlas-title small,
+.council-head small,
+.date small,
+.realm small,
+.budgetmini small {
+  letter-spacing: 0.17em;
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--gold);
+}
+.scenario-hero small {
+  color: #eeddb8;
+}
+.scenario-hero h2 {
+  font-size: 2.1rem;
+  margin: 0.35rem 0 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.7rem 0;
+}
+.filebtn {
+  display: inline-flex !important;
+  margin: 0 !important;
+  justify-content: center;
+}
+.filebtn input {
+  display: none;
+}
+details {
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0;
+}
+summary {
+  cursor: pointer;
+  color: #dccba8;
+  font-weight: 600;
+}
+details[open] summary {
+  margin-bottom: 0.6rem;
+}
+.slot,
+.ruler {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+}
+.slot {
+  margin-top: 0.5rem;
+  background: #1b292d;
+}
+.slot > span {
+  flex: 1;
+}
+.slot small {
+  margin-top: 0.12rem;
+}
+.pausemenu {
+  display: grid;
+  gap: 0.38rem;
+}
+.dialog-message {
+  position: sticky;
+  bottom: 0;
+  padding: 0.65rem 1.35rem;
+  background: #3d392e;
+  color: #f3ddab;
+  border-top: 1px solid #a58b60;
+}
+.toast {
+  position: fixed;
+  z-index: 15;
+  bottom: 5.1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  background: #263330f5;
+  border: 1px solid #b29a68;
+  padding: 0.6rem 0.7rem 0.6rem 1rem;
+  max-width: min(85vw, 46rem);
+  box-shadow: 0 0.5rem 2rem #0005;
+  color: #ecdcbb;
+}
+.toast button {
+  border: 0;
+  background: none;
+  padding: 0;
+  min-height: 1.4rem;
+}
+.game {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  background: #142025;
+}
+.mast {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 4.15rem;
+  padding: 0 1.15rem;
+  background: linear-gradient(#243033, #182529);
+  border-bottom: 1px solid #897b5c;
+  z-index: 4;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #ddc594;
+  padding-right: 0.85rem;
+  border-right: 1px solid var(--line);
+}
+.brand span {
+  font:
+    600 1.8rem/1 Atlas,
+    Georgia,
+    serif;
+  font-variant: small-caps;
+  letter-spacing: -0.065em;
+}
+.realm {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+.realm strong {
+  display: block;
+  font:
+    600 1.35rem/1.1 Atlas,
+    Georgia,
+    serif;
+}
+.seal {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: 2rem;
+  height: 2.4rem;
+  color: #f6e1ad;
+  clip-path: polygon(0 0, 100% 0, 96% 68%, 78% 86%, 50% 100%, 22% 86%, 4% 68%);
+  box-shadow: inset 0 0 0 2px #e5cc927d;
+}
+.seal.large {
+  width: 2.8rem;
+  height: 3.3rem;
+}
+.ribbon {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: clamp(0.65rem, 1.25vw, 2.1rem);
+}
+.ribbon > div {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.ribbon svg {
+  color: var(--gold);
+}
+.ribbon small {
+  display: block;
+  font-size: 0.69rem;
+  line-height: 1;
+  color: #c3c5b8;
+}
+.ribbon b {
+  font-weight: 600;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.gamebody {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: clamp(12.3rem, 14vw, 18.5rem) minmax(0, 1fr) clamp(
+      15.2rem,
+      18vw,
+      23.5rem
+    );
+}
+.sidebar,
+.council,
+.centerpane {
+  min-height: 0;
+  min-width: 0;
+}
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid #6b6b58;
+  background: #19262a;
+  padding: 0.8rem 0.62rem;
+}
+.navscroll {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #566056 transparent;
+}
+.navscroll > div > small {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: #a99d80;
+  font-size: 0.61rem;
+  margin: 0.85rem 0.6rem 0.35rem;
+}
+.navitem {
+  cursor: pointer;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 0.55rem;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.13;
+  min-height: 1.85rem;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #d9dace;
+  font-size: 0.88rem;
+  padding: 0.36rem 0.45rem;
+}
+.navitem svg {
+  color: #b2a584;
+}
+.navitem.on {
+  border-left: 2px solid #d8bb80;
+}
+.atlas-nav {
+  border: 1px solid #65705f;
+  margin-bottom: 0.2rem;
+  min-height: 2.45rem;
+}
+.centerpane {
+  position: relative;
+  overflow: hidden;
+  background: #223134;
+}
+.council {
+  padding: 1.1rem 0.9rem;
+  overflow: auto;
+  border-left: 1px solid #72715a;
+  scrollbar-width: thin;
+  background: linear-gradient(100deg, #202d2e, #19272a);
+}
+.council-head {
+  margin-bottom: 1rem;
+}
+.council-head h2 {
+  font-size: 2rem;
+  margin-top: 0.22rem;
+}
+.ruler {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 0.75rem;
+  background: transparent;
+  gap: 0.7rem;
+}
+.portrait {
+  width: 4.2rem;
+  height: 4.7rem;
+  box-shadow: 0 0 0 1px #b9a577;
+}
+.ruler strong,
+.ruler em {
+  display: block;
+}
+.ruler strong {
+  font:
+    600 1.45rem/1 Atlas,
+    Georgia,
+    serif;
+}
+.ruler em {
+  font:
+    italic 1.08rem Atlas,
+    Georgia,
+    serif;
+  color: var(--gold);
+  margin: 0.15rem 0;
+}
+.ruler small {
+  font-size: 0.73rem;
+}
+.pair {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  align-items: baseline;
+  border-bottom: 1px solid #5a655c66;
+  padding: 0.48rem 0;
+}
+.pair span {
+  color: #c0c6b8;
+}
+.pair strong {
+  text-align: right;
+  color: #eee4cb;
+}
+.council .pair {
+  font-size: 0.79rem;
+}
+.council-section {
+  margin-top: 1.4rem;
+}
+.council-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 1.36rem;
+  margin-bottom: 0.65rem;
+}
+.council-section h3 svg {
+  color: var(--gold);
+}
+.council-section h3 i {
+  font: normal 0.8rem Chronicle;
+  color: #c2beac;
+  margin-left: auto;
+}
+.issue {
+  display: block;
+  text-align: left;
+  width: 100%;
+  background: #283536;
+  border: 1px solid #4d5850;
+  border-left: 2px solid #b49b68;
+  padding: 0.6rem;
+  margin-top: 0.4rem;
+}
+.issue strong {
+  font-size: 0.89rem;
+}
+.issue small {
+  font-size: 0.75rem;
+  margin-top: 0.2rem;
+}
+.issue small b,
+.issue small span {
+  float: right;
+}
+.urgent {
+  border-color: #a76c51;
+}
+.proj-mini {
+  width: 100%;
+  background: transparent;
+  display: grid;
+  justify-content: stretch;
+  text-align: left;
+  border: 0;
+  padding: 0.3rem 0;
+}
+.council-section.last p {
+  font-size: 0.86rem;
+  line-height: 1.4;
+  margin: 0.2rem 0;
+}
+.council-section.last > small {
+  font-size: 0.72rem;
+  color: var(--gold);
+}
+progress {
+  width: 100%;
+  accent-color: #b59b67;
+  height: 0.45rem;
+}
+.council .plain {
+  font-size: 0.83rem;
+}
+.country-label text {
+  font-family: Atlas, Georgia, serif;
+  font-weight: 650;
+  font-size: 9px;
+  letter-spacing: 1.6px;
+  fill: #312f29;
+  stroke: #eee0c3;
+  stroke-width: 1px;
+  paint-order: stroke;
+  opacity: 0.83;
+}
+.tablewrap {
+  overflow: auto;
+}
+.tablewrap table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.tablewrap th,
+.tablewrap td {
+  padding: 0.45rem 0.4rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font-size: 0.9rem;
+}
+.tablewrap th:first-child {
+  text-align: left;
+}
+.tablewrap thead {
+  color: var(--gold);
+}
+.atlas {
+  height: 100%;
+  position: relative;
+  background: #739392;
+  isolation: isolate;
+  color: #272e29;
+}
+.atlas-title {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 1.1rem 1.25rem 2.2rem;
+  align-items: flex-start;
+  pointer-events: none;
+  background: linear-gradient(#203033de, #25312e88, transparent);
+  color: #fff2d3;
+}
+.atlas-title small {
+  color: #ece0bf;
+  text-shadow: 0 1px 2px #0007;
+}
+.atlas-title h2 {
+  font-size: 2.55rem;
+  text-shadow: 0 2px 10px #17242088;
+}
+.layer {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  background: #243331ed;
+  border: 1px solid #c1b28f;
+  color: #e5cc99;
+  padding: 0 0.35rem;
+}
+.layer select {
+  border: 0;
+  background: transparent;
+  color: #f0e7d1;
+  min-height: 1.95rem;
+  font-size: 0.78rem;
+}
+.layer option {
+  background: #253332;
+}
+.mapcanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.mapcanvas:active {
+  cursor: grabbing;
+}
+.territory,
+.citymark {
+  cursor: pointer;
+}
+.territory:hover {
+  filter: brightness(1.12);
+}
+.citymark text,
+.sea-label text {
+  font-family: Atlas, Georgia, serif;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #efe3c9;
+  stroke-width: 1.3px;
+  fill: #312f28;
+  stroke-linejoin: round;
+}
+.sea-label text {
+  font-size: 5.4px;
+  letter-spacing: 1.1px;
+  fill: #334d52;
+  stroke-width: 0.2px;
+  stroke: #b0c1ad;
+}
+.maprose {
+  position: absolute;
+  right: 1rem;
+  bottom: 4.7rem;
+  color: #38493e;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+  opacity: 0.8;
+}
+.maprose b {
+  font: 600 0.85rem Atlas;
+}
+.map-tools {
+  position: absolute;
+  top: 6.2rem;
+  right: 0.95rem;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 2px 7px #233b3055;
+}
+.map-tools button {
+  min-height: 1.95rem;
+  width: 2rem;
+  border-color: #79806b;
+  background: #273733e8;
+  color: #eae1c6;
+  font-size: 0.82rem;
+  padding: 0.2rem;
+}
+.map-caption {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0.65rem;
+  font: 600 0.68rem Chronicle;
+  color: #e5dfc7;
+  letter-spacing: 0.08em;
+  background: #33443be6;
+}
+.province-card {
+  position: absolute;
+  bottom: 2.15rem;
+  left: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 80%;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #ad9c74;
+  background: #1d2c2bee;
+  text-align: left;
+  box-shadow: 0 0.18rem 0.7rem #26342d66;
+}
+.province-card > span:nth-child(2) {
+  flex: 1;
+}
+.province-card strong {
+  display: block;
+  font:
+    600 1.35rem/1 Atlas,
+    Georgia,
+    serif;
+}
+.province-card small {
+  font-size: 0.75rem;
+  margin-top: 0.2rem;
+}
+.province-card > svg {
+  margin-left: 0.5rem;
+  color: var(--gold);
+}
+.turnbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: linear-gradient(#263335, #19262a);
+  border-top: 1px solid #8c7d5d;
+  min-height: 4.1rem;
+  padding: 0.4rem 1rem;
+}
+.date {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 11rem;
+  color: var(--gold);
+}
+.date small,
+.date strong,
+.budgetmini small,
+.budgetmini b {
+  display: block;
+}
+.date strong {
+  font:
+    600 1.45rem/1.1 Atlas,
+    Georgia,
+    serif;
+  color: #f0e4c8;
+}
+.budgetmini {
+  padding-right: 1rem;
+  border-right: 1px solid var(--line);
+}
+.budgetmini b {
+  font-size: 0.85rem;
+}
+.time-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+.time-controls input {
+  width: 4.5rem;
+}
+.time-controls select {
+  width: 7.7rem;
+}
+.time-controls .next {
+  padding: 0.5rem 1rem;
+}
+.mobile-nav {
+  display: none;
+}
+.management {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(140deg, #293638, #1c292d);
+}
+.management > header {
+  padding: 1.15rem 1.35rem;
+  border-bottom: 1px solid #6a705f;
+}
+.management > header h2 {
+  margin-top: 0.2rem;
+}
+.management-body {
+  padding: 1rem 1.35rem 2rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #6d7667 transparent;
+  flex: 1;
+}
+.management-body .stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 0.8rem;
+}
+.stat {
+  flex: 1;
+  min-width: 6.6rem;
+  border-bottom: 1px solid #9e8c63;
+  padding: 0.5rem;
+  background: #ffffff05;
+}
+.stat b {
+  display: block;
+  color: #eadbb6;
+  font: 600 1.45rem Atlas;
+}
+.stat small {
+  font-size: 0.77rem;
+}
+.decree-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.7rem 0;
+}
+.decree-list label.decree {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  border: 1px solid #505e54;
+  background: #202f31;
+  padding: 0.65rem;
+  margin: 0;
+  color: #eee6d4;
+  flex-direction: row;
+  cursor: pointer;
+}
+.decree input {
+  margin-top: 0.28rem;
+}
+.decree > span {
+  display: block;
+  flex: 1;
+}
+.decree strong,
+.decree em,
+.decree small {
+  display: block;
+}
+.decree strong {
+  font-size: 1.05rem;
+}
+.decree em {
+  font-style: normal;
+  color: var(--gold);
+  font-size: 0.85rem;
+  margin: 0.15rem 0;
+}
+.decree small {
+  font-size: 0.79rem;
+}
+.decree-list label.chosen {
+  border-color: #ba9e67;
+  background: #394138;
+}
+.sticky-actions {
+  position: sticky;
+  bottom: -2rem;
+  background: #1c292df0;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+.entry,
+.reportline {
+  border-bottom: 1px solid var(--line);
+  padding: 0.65rem 0;
+}
+.reportline p {
+  margin: 0.16rem 0 0;
+  font-size: 0.94rem;
+}
+.reportline strong {
+  color: #ddc9a3;
+}
+.graph {
+  padding: 0.8rem 1rem;
+  background: #142225;
+  border: 1px solid #47554e;
+  margin: 1rem 0;
+}
+.graph figcaption,
+.graph small {
+  display: flex;
+  justify-content: space-between;
+}
+.graph figcaption {
+  font-weight: 600;
+  color: #ded6bd;
+}
+.graph svg {
+  display: block;
+  width: 100%;
+  height: 8rem;
+}
+.graph small {
+  font-size: 0.72rem;
+}
+.legend {
+  display: block;
+  margin-bottom: 1rem;
+}
+@media (min-width: 2200px) {
+  :root {
+    font-size: calc(20px * var(--scale));
+  }
+  .menu-content {
+    width: 31rem;
+  }
+  .mainmenu nav {
+    width: 100%;
+  }
+}
+@media (max-width: 1200px) {
+  .ribbon > div:nth-last-child(-n + 2) {
+    display: none;
+  }
+  .gamebody {
+    grid-template-columns: 11.7rem minmax(0, 1fr) 14.4rem;
+  }
+  .mast {
+    gap: 0.55rem;
+  }
+  .ribbon {
+    gap: 0.7rem;
+  }
+  .navitem {
+    font-size: 0.82rem;
+  }
+  .council {
+    padding: 0.9rem 0.65rem;
+  }
+  .menu-content {
+    left: 6%;
+  }
+}
+@media (max-width: 940px) {
+  .gamebody {
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+  .council {
+    display: none;
+  }
+  .budgetmini {
+    display: none;
+  }
+  .ribbon > div:nth-child(2) {
+    display: none;
+  }
+  .brand span {
+    display: none;
+  }
+  .turnbar {
+    gap: 0.35rem;
+  }
+  .date {
+    min-width: 9rem;
+  }
+  .mainmenu {
+    min-height: 33rem;
+  }
+  .menu-content {
+    width: 20rem;
+  }
+  .menu-top {
+    top: 2%;
+  }
+  .menu-footer {
+    bottom: 1.5%;
+  }
+}
+@media (max-width: 700px) {
+  .gamebody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    display: none;
+  }
+  .sidebar.expanded {
+    position: absolute;
+    display: flex;
+    z-index: 7;
+    top: 4.1rem;
+    bottom: 4.1rem;
+    width: 16rem;
+    box-shadow: 1rem 0 3rem #0008;
+  }
+  .mobile-nav {
+    display: inline-flex;
+  }
+  .mast {
+    padding: 0.35rem 0.55rem;
+  }
+  .brand {
+    display: none;
+  }
+  .realm strong {
+    font-size: 1.1rem;
+  }
+  .ribbon > div {
+    display: none;
+  }
+  .ribbon > div:first-child {
+    display: flex;
+  }
+  .turnbar {
+    flex-wrap: wrap;
+    min-height: 4rem;
+    padding: 0.3rem;
+  }
+  .date {
+    min-width: 0;
+    flex: 1;
+  }
+  .budgetmini,
+  .turnbar > .iconbtn:not(.mobile-nav) {
+    display: none;
+  }
+  .time-controls {
+    gap: 0.2rem;
+  }
+  .time-controls select {
+    width: 5.5rem;
+  }
+  .time-controls .next {
+    font-size: 0.82rem;
+    padding: 0.4rem;
+  }
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .modalbody {
+    padding: 0.85rem;
+  }
+  .painting {
+    left: 0;
+  }
+  .menu-shade {
+    background: linear-gradient(90deg, #162126f2, #152024cb 57%, #1621265c);
+  }
+  .art-credit,
+  .menu-footer span:last-child {
+    display: none;
+  }
+  .menu-content {
+    top: 51%;
+    width: min(22rem, 85%);
+  }
+  .menu-top small {
+    font-size: 0.53rem;
+  }
+  .atlas-title {
+    padding: 0.75rem;
+  }
+  .atlas-title h2 {
+    font-size: 2rem;
+  }
+  .province-card {
+    left: 0.5rem;
+  }
+  .menu-footer {
+    font-size: 0.58rem;
+  }
+}
+@media (max-height: 720px) and (min-width: 700px) {
+  .menu-content {
+    transform: translateY(-46%);
+  }
+  .menu-top {
+    top: 2%;
+    padding-bottom: 0.4rem;
+  }
+  .menu-content .wordmark {
+    margin-bottom: 0.85rem;
+  }
+  .wordmark h1 {
+    font-size: 5rem;
+  }
+  .ruleorn {
+    display: none;
+  }
+  .menu-secondary {
+    margin-top: 0.3rem;
+    padding-top: 0.4rem;
+  }
+  .mainmenu nav > button {
+    min-height: 1.95rem;
+    padding: 0.25rem 0.7rem;
+  }
+  .menu-footer {
+    font-size: 0.58rem;
+  }
+  .navitem {
+    min-height: 1.65rem;
+  }
+  .council-section {
+    margin-top: 0.8rem;
+  }
+}
