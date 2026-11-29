@@ -74,6 +74,7 @@ try {
   await page.getByLabel("Seed мира").fill("54321");
   await page.getByLabel("Случайные события").selectOption("Отключены");
   await click("Начать кампанию");
+  await click("Сохранить политику");
   await page.locator("path[data-province=nov0]").waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: path.join(shots, "atlas.png") });
@@ -127,6 +128,10 @@ try {
   await page.getByLabel("Длительность хода").selectOption("12");
   await click("Завершить ход");
   await page.locator(".date strong").filter({ hasText: "Март 1401" }).waitFor();
+  await page
+    .getByRole("heading", { name: "Государственный доклад", exact: true })
+    .waitFor();
+  await click("Закрыть");
   await nav("Летопись");
   await text("Исполнение указов");
   await text("Риски и возможности");

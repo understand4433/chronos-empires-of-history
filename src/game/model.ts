@@ -200,6 +200,12 @@ const report = z.object({
   actor: id,
   lines: z.array(z.tuple([word, z.string().max(3200)])),
   balance: ledger,
+  opening: metric.optional(),
+  closing: metric.optional(),
+  firstEntry: pos.int().optional(),
+  lastEntry: pos.int().optional(),
+  originalStart: n.int().optional(),
+  target: n.int().optional(),
 });
 export const turnStatuses = [
   "running",
@@ -220,6 +226,9 @@ export const turnState = z.object({
   status: z.enum(turnStatuses),
   reason: z.enum(turnReasons).nullable(),
   auto: z.boolean().default(false),
+  baseline: z
+    .object({ opening: metric, book: ledger, logStart: pos.int() })
+    .optional(),
 });
 export const schema = z.object({
   version: z.literal(2),
@@ -293,6 +302,7 @@ export const command = z.discriminatedUnion("type", [
     months: n.int().min(1).max(1200).optional(),
     action: z.enum(["start", "continue", "finish", "cancel"]).optional(),
     auto: z.boolean().optional(),
+    step: n.int().min(1).max(1200).optional(),
   }),
   z.object({
     type: z.literal("decrees"),

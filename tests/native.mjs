@@ -95,9 +95,16 @@ try {
   await page.getByLabel("Случайные события").selectOption("Отключены");
   await page.getByLabel("Династия", { exact: true }).fill("Скалицкие");
   await page.getByRole("button", { name: "Начать кампанию" }).click();
+  await page
+    .getByRole("button", { name: "Сохранить политику", exact: true })
+    .click();
   await page.locator("path[data-province=nov0]").waitFor();
   await page.getByRole("button", { name: "Завершить ход" }).click();
   await page.locator(".date strong").filter({ hasText: "Март 1401" }).waitFor();
+  await page
+    .getByRole("heading", { name: "Государственный доклад", exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Закрыть", exact: true }).click();
   await exit(page, true);
   page = await start();
   await page.getByRole("button", { name: "Продолжить игру" }).click();

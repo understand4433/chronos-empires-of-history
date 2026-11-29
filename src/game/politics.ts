@@ -11,12 +11,11 @@ import {
   allPlaces,
 } from "./catalog.ts";
 import { money, random, log, succession } from "./world.ts";
-export function enact(
+export function quoteDecrees(
   w: World,
   c: Country,
   ids: string[],
   place: string,
-  customName = "",
 ) {
   if (
     new Set(ids).size !== ids.length ||
@@ -24,11 +23,13 @@ export function enact(
     (ids.includes("reserve") && ids.includes("release"))
   )
     throw Error("Пакет содержит повторяющиеся или взаимоисключающие указы");
-  let total = 0;
+  let total = 0,
+    committed = 0;
   for (const id of ids) {
     const why = restriction(w, c, id, place);
     if (why) throw Error(why);
     const d = byId[id];
+    committed += id === "repay" ? Math.min(c.debt, 1000) : d.cost;
     total +=
       id === "repay"
         ? Math.min(c.debt, 1000)
@@ -38,7 +39,21 @@ export function enact(
   }
   if (ids.filter((id) => techNames[id]).length * 8 > c.knowledge)
     throw Error("Недостаточно знаний для всего пакета");
-  if (total > c.cash) throw Error("Недостаточно средств на весь пакет");
+  return {
+    upfront: total,
+    committed,
+    released: ids.includes("release") ? Math.min(c.reserve, 1000) : 0,
+  };
+}
+export function enact(
+  w: World,
+  c: Country,
+  ids: string[],
+  place: string,
+  customName = "",
+) {
+  if (quoteDecrees(w, c, ids, place).upfront > c.cash)
+    throw Error("Недостаточно средств на весь пакет");
   for (const id of ids) {
     const d = byId[id];
     if (d.months) {

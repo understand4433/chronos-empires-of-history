@@ -19,7 +19,7 @@ export function turnStatusText(status: string) {
 }
 
 export function turnReasonText(reason: string | null) {
-  if (!reason) return "период не запускался";
+  if (!reason) return "идёт отсчёт";
   return (
     {
       event: "событие совета",

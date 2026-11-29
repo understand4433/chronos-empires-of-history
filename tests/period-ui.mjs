@@ -42,10 +42,21 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const button = (name) => page.getByRole("button", { name, exact: true });
+  async function narrowDialog(){
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.locator("dialog[open]").evaluate(d=>d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().width<=innerWidth));
+    await page.setViewportSize({width:1600,height:900});
+  }
   await page.goto(await start());
   await button("Новая кампания").click();
   await page.getByLabel("Seed мира").fill("515");
   await button("Начать кампанию").click();
+  await page
+    .getByRole("heading", { name: "Государственный совет", exact: true })
+    .waitFor();
+  await narrowDialog();
+  await page.screenshot({ path: path.join(shots, "council.png") });
+  await button("Сохранить политику").click();
   await page.getByLabel("Длительность хода").selectOption("1200");
   await button("Завершить ход").click();
   await page.locator("dialog .turn-summary").waitFor();
@@ -53,6 +64,7 @@ try {
     await page.locator("dialog .turn-summary").innerText(),
     /1 месяц/,
   );
+  await narrowDialog();
   await page.screenshot({ path: path.join(shots, "event.png") });
   await stop();
   await page.goto(await start());
@@ -62,12 +74,37 @@ try {
   await page.locator(".next").filter({ hasText: "Продолжить ход" }).waitFor();
   await page.screenshot({ path: path.join(shots, "period.png") });
   await page.locator(".next").click();
+  await page.locator("dialog .folio progress").waitFor();
+  await button("Мир").click();
+  await page.locator(".annals li").first().waitFor();
+  await page.screenshot({ path: path.join(shots, "simulation.png") });
+  await button("Приостановить").click();
+  await page.locator(".next").click();
+  await button("Пропустить анимацию").click();
   await page.locator("dialog .turn-summary").waitFor();
   await page.locator("dialog .actions button").last().click();
   await button("Завершить досрочно").click();
   await page
     .locator(".turn-progress-meta")
     .filter({ hasText: "Осталось: 0 мес." })
+    .waitFor();
+  await page
+    .getByRole("heading", { name: "Государственный доклад", exact: true })
+    .waitFor();
+  await narrowDialog();
+  await page.screenshot({ path: path.join(shots, "report.png") });
+  await button("Показатели").click();
+  await page.screenshot({ path: path.join(shots, "indicators.png") });
+  await button("Следующий совет →").click();
+  await page
+    .getByText("Произвольное распоряжение государя", { exact: true })
+    .click();
+  await page.getByLabel("Текст распоряжения").fill("Открыть школу");
+  await button("Разобрать распоряжение локально").click();
+  await button("Подписать пакет").click();
+  await page
+    .locator(".proj-mini")
+    .filter({ hasText: "Учредить городскую школу" })
     .waitFor();
   assert.deepEqual(errors, []);
   console.log(

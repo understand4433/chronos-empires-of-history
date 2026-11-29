@@ -1,3 +1,7 @@
+import { StateCouncil } from "./ui/StateCouncil.tsx";
+import { Report, TimeScreen } from "./ui/Chronicle.tsx";
+import { eventBrief } from "./game/eventBrief.ts";
+import "./chronicle.css";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { date, defs, fmt, lands, terms } from "./game/catalog.ts";
@@ -198,20 +202,21 @@ function App() {
           setAuto(true);
         }
       }
+      if (next.reports.length > w.reports.length) {
+        setAuto(false);
+        autoBeforeEvent.current = false;
+        setModal("Доклад");
+        setMsg("");
+        return;
+      }
       if (cmd.type === "turn") {
         const view = turnView(next);
+        if (view?.status === "running") {
+          setMsg("");
+          return;
+        }
         if (next.pending && view) {
-          notify(
-            "Ход приостановлен событием · " +
-              date(next.at) +
-              ". Прошло " +
-              duration(view.elapsed) +
-              " из " +
-              duration(view.total) +
-              ", осталось " +
-              duration(view.remaining) +
-              ".",
-          );
+          setMsg("");
         } else if (next.at >= next.opts.endYear * 12) {
           setAuto(false);
           notify("Достигнут конечный год кампании. Доступно продление.");
@@ -244,13 +249,54 @@ function App() {
         notify(next.journal.at(-1)?.text || "Решение принято.");
     });
   };
+  const startScreen = async (cmd: Command) => {
+    setModal("Течение времени");
+    setMsg("");
+    if (!(await run(cmd))) setModal("");
+  };
+  useEffect(() => {
+    if (
+      !w ||
+      modal !== "Течение времени" ||
+      busy ||
+      w.pending ||
+      w.turn?.status !== "running"
+    )
+      return;
+    const timer = setTimeout(() => {
+      void run({
+        type: "turn",
+        action: "continue",
+        step: Math.max(3, Math.ceil((w.turn!.target - w.turn!.start) / 40)),
+      }).then((ok) => {
+        if (!ok) setModal("");
+      });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [w, modal, busy]);
   const months = term === "custom" ? custom : Number(term);
   useEffect(() => {
     if (!w || !auto || modal || busy || w.pending) return;
     const id = setTimeout(() => {
-      if (w.turn?.status === "paused" && w.remaining > 0)
-        void run({ type: "turn", action: "continue", auto: true });
-      else void run({ type: "turn", months, action: "start", auto: true });
+      if (
+        w.turn &&
+        ["paused", "running"].includes(w.turn.status) &&
+        w.remaining > 0
+      )
+        void startScreen({
+          type: "turn",
+          action: "continue",
+          auto: true,
+          step: 1,
+        });
+      else
+        void startScreen({
+          type: "turn",
+          months,
+          action: "start",
+          auto: true,
+          step: 1,
+        });
     }, 2000);
     return () => clearTimeout(id);
   }, [auto, w, busy, modal, months]);
@@ -275,7 +321,11 @@ function App() {
     r = c?.people[c.ruler],
     v = w ? turnView(w) : null,
     canContinue =
-      !!w && !!v && v.status === "paused" && v.remaining > 0 && !w.pending,
+      !!w &&
+      !!v &&
+      ["running", "paused"].includes(v.status) &&
+      v.remaining > 0 &&
+      !w.pending,
     latest = init?.slots.find((s) => s.slot === "auto");
   const close = () => setModal("");
   const current = async (p: Prefs) => {
@@ -469,9 +519,9 @@ function App() {
                 ) : (
                   <button
                     className="issue"
-                    onClick={() => open("Государственные указы")}
+                    onClick={() => openModal("Государственный совет")}
                   >
-                    <strong>Пакет государственных указов</strong>
+                    <strong>Государственный совет</strong>
                     <small>
                       Бюджет, развитие и строительство <span>→</span>
                     </small>
@@ -577,14 +627,21 @@ function App() {
                   <span>Прошло: {duration(v.elapsed)}</span>
                   <span>Осталось: {duration(v.remaining)}</span>
                   <span>
-                    {v.statusText} · {v.reasonText}
+                    {v.status === "running" && modal !== "Течение времени"
+                      ? "На паузе · можно продолжить"
+                      : v.statusText + " · " + v.reasonText}
                   </span>
                 </div>
-                {v.status === "paused" && !w.pending && (
+                {["running", "paused"].includes(v.status) && !w.pending && (
                   <div className="turn-progress-actions">
                     <button
                       onClick={() =>
-                        run({ type: "turn", action: "continue", auto })
+                        startScreen({
+                          type: "turn",
+                          action: "continue",
+                          auto,
+                          step: 1,
+                        })
                       }
                     >
                       Продолжить период
@@ -651,11 +708,17 @@ function App() {
                   w.pending
                     ? openModal("Совет")
                     : canContinue
-                      ? run({ type: "turn", action: "continue", auto })
+                      ? startScreen({
+                          type: "turn",
+                          action: "continue",
+                          auto,
+                          step: 1,
+                        })
                       : w.at >= w.opts.endYear * 12 || !lands(w, c.id).length
                         ? open("Государство")
-                        : run({
+                        : startScreen({
                             type: "turn",
+                            step: 1,
                             months,
                             action: "start",
                             auto,
@@ -683,7 +746,12 @@ function App() {
           initialDifficulty={init.prefs.difficulty}
           close={close}
           busy={busy}
-          create={(o) => job(async () => enter(await api<World>("new", o)))}
+          create={(o) =>
+            job(async () => {
+              enter(await api<World>("new", o));
+              setModal("Государственный совет");
+            })
+          }
         />
       )}
       {modal === "Исторические сценарии" && (
@@ -767,34 +835,84 @@ function App() {
           </div>
         </Modal>
       )}
-      {modal === "Совет" && w?.pending && (
-        <Modal title={w.pending.title} close={close}>
-          {v && (
-            <p className="turn-summary">
-              {date(v.start)} → {date(v.target)} · Ход приостановлен. Прошло{" "}
-              {duration(v.elapsed)}, осталось {duration(v.remaining)}.
-            </p>
-          )}
-          <p>{w.pending.body}</p>
-          <Counsel
+      {modal === "Течение времени" && w?.turn && (
+        <Modal
+          title="Течение времени"
+          wide
+          close={() => {
+            setAuto(false);
+            close();
+          }}
+        >
+          <TimeScreen
             w={w}
-            task="event"
-            prefs={init.prefs}
-            secret={secret}
-            run={run}
-            notify={notify}
+            pause={() => {
+              setAuto(false);
+              close();
+            }}
+            skip={() => {
+              void run({ type: "turn", action: "continue", step: 1200 });
+            }}
           />
-          <div className="actions">
-            {eventChoices(w.pending.kind).map((s, i) => (
-              <button
-                disabled={busy}
-                className={i === 0 ? "gold" : ""}
-                key={s}
-                onClick={() => run({ type: "event", choice: i as 0 | 1 })}
-              >
-                {s}
-              </button>
-            ))}
+        </Modal>
+      )}
+      {modal === "Государственный совет" && w && (
+        <Modal title="Государственный совет" wide close={close}>
+          <StateCouncil w={w} run={run} done={close} />
+        </Modal>
+      )}
+      {modal === "Доклад" && w && w.reports.length > 0 && (
+        <Modal title="Государственный доклад" wide close={close}>
+          <Report
+            w={w}
+            r={w.reports[w.reports.length - 1]}
+            council={() => openModal("Государственный совет")}
+          />
+        </Modal>
+      )}
+      {modal === "Совет" && w?.pending && (
+        <Modal title={w.pending.title} wide close={close}>
+          <div className="chron event-folio">
+            <header className="folio">
+              <small>Историческое событие · {date(w.at)}</small>
+              <h3>{eventBrief(w).actors}</h3>
+              <p>{w.pending.body}</p>
+            </header>
+            {v && (
+              <p className="turn-summary">
+                {date(v.start)} → {date(v.target)} · Ход приостановлен. Прошло{" "}
+                {duration(v.elapsed)}, осталось {duration(v.remaining)}.
+              </p>
+            )}
+            <blockquote>
+              <strong>Мнение советника</strong>
+              <p>{eventBrief(w).advice}</p>
+            </blockquote>
+            <Counsel
+              w={w}
+              task="event"
+              prefs={init.prefs}
+              secret={secret}
+              run={run}
+              notify={notify}
+            />
+            <div className="actions">
+              {eventChoices(w.pending.kind).map((s, i) => (
+                <button
+                  disabled={
+                    busy ||
+                    (i === 0 &&
+                      w.countries[w.opts.player].cash < eventBrief(w).cost)
+                  }
+                  className={i === 0 ? "gold" : ""}
+                  key={s}
+                  onClick={() => run({ type: "event", choice: i as 0 | 1 })}
+                >
+                  <strong>{s}</strong>
+                  <small>{eventBrief(w).effects[i]}</small>
+                </button>
+              ))}
+            </div>
           </div>
         </Modal>
       )}

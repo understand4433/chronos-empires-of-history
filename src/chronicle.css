@@ -1,0 +1,185 @@
+.modal.wide:has(.chron) {
+  width: min(66rem, 95vw);
+}
+.chron .folio {
+  padding: 1.2rem 1.6rem;
+  border-left: 3px solid var(--gold);
+  background:
+    linear-gradient(95deg, #132122fa 7%, #182527db 55%, #20282777),
+    url("/novgorod.jpg") center 46% / cover;
+  color: #f1e6cf;
+}
+.chron .folio h3 {
+  font:
+    normal clamp(1.65rem, 3vw, 2.65rem)/1.15 Atlas,
+    Georgia,
+    serif;
+  margin: 0.45rem 0;
+}
+.chron .folio small,
+.annals li small,
+.council-sum small {
+  color: #e1c894;
+  letter-spacing: 0.06em;
+}
+.chron .folio progress {
+  display: block;
+  width: 100%;
+  margin: 0.9rem 0 0.4rem;
+  accent-color: var(--gold);
+}
+.chron-tools,
+.chron-tabs,
+.council-sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.chron-tools {
+  margin: 1rem 0;
+}
+.chron-tabs {
+  justify-content: flex-start;
+}
+.chron-tabs button {
+  background: transparent;
+  border-color: transparent;
+}
+.chron-tabs .on {
+  border-color: #98815d;
+  color: #e7c88b;
+  background: #c4ac7d15;
+}
+.annals ol {
+  padding-left: 1.3rem;
+  list-style: none;
+  border-left: 1px solid #887753;
+  margin-left: 0.45rem;
+}
+.annals li {
+  position: relative;
+  margin: 1rem 0;
+}
+.annals li:before {
+  position: absolute;
+  content: "";
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: #be9d64;
+  left: -1.54rem;
+  top: 0.35rem;
+}
+.dispatch,
+.metric-grid,
+.council-options {
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dispatch article,
+.metric-grid article {
+  padding: 0.9rem 1rem;
+  background: #15202388;
+  border-top: 1px solid #756c54;
+}
+.dispatch h4 {
+  font:
+    normal 1.3rem/1.15 Atlas,
+    Georgia,
+    serif;
+  margin: 0;
+  color: #dfcda8;
+}
+.dispatch article:first-child {
+  grid-column: 1/-1;
+}
+.metric-grid {
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.metric-grid article,
+.council-sum > div,
+.event-folio .actions button {
+  display: grid;
+  gap: 0.3rem;
+}
+.chron .agenda {
+  margin: 1rem 0;
+  border: 1px solid #4b5350;
+  padding: 0.7rem 1rem 1rem;
+}
+.agenda legend {
+  font:
+    normal 1.4rem Atlas,
+    Georgia,
+    serif;
+  color: #e9d5ad;
+  padding: 0 0.4rem;
+}
+.council-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.chron label.policy {
+  border: 1px solid #53605b;
+  padding: 0.65rem 0.75rem;
+  margin: 0;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.chron label.policy.chosen {
+  background: #b49b6120;
+  border-color: #ab966d;
+}
+.policy input {
+  width: auto;
+  margin: 0 0.4rem 0 0;
+  accent-color: var(--gold);
+}
+.policy:has(:disabled) {
+  opacity: 0.65;
+}
+.policy small {
+  font-size: 0.8rem;
+}
+.council-sum {
+  position: sticky;
+  bottom: 0;
+  background: #202e30;
+  border-top: 1px solid #a68d68;
+  padding: 0.8rem;
+  margin-top: 1rem;
+  box-shadow: 0 -0.5rem 1rem #152123;
+}
+.event-folio blockquote {
+  border-left: 2px solid #c3a77c;
+  margin: 1rem 0;
+  padding: 0.3rem 1rem;
+}
+.event-folio .actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.event-folio .actions button {
+  white-space: normal;
+  text-align: left;
+  justify-content: stretch;
+}
+.event-folio .actions button small {
+  color: inherit;
+  font-weight: 400;
+}
+@media (max-width: 700px) {
+  .dispatch,
+  .council-options,
+  .event-folio .actions {
+    grid-template-columns: 1fr;
+  }
+  .chron .folio {
+    padding: 0.9rem;
+  }
+  .council-sum {
+    position: static;
+  }
+}

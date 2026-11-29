@@ -23,7 +23,7 @@ export function Menu({
         <span>
           <Rose size={34} /> ХРОНИКИ ДЕРЖАВ
         </span>
-        <small>ИЗДАНИЕ ДЛЯ WINDOWS &nbsp; / &nbsp; v0.1.1</small>
+        <small>ИЗДАНИЕ ДЛЯ WINDOWS &nbsp; / &nbsp; v0.1.2</small>
       </header>
       <div className="menu-content">
         <div className="wordmark">

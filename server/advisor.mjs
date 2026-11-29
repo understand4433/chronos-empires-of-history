@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { updateUsage } from "./usage.mjs";
+import { eventBrief } from "../src/game/eventBrief.ts";
 import { z } from "zod";
 import { catalog, restriction, date, relation } from "../src/game/catalog.ts";
 const answer = z
@@ -78,7 +79,10 @@ export async function advise(store, w, req, request = fetch) {
         ].includes(title),
       ),
     );
-    fallback = report.lines[3][1] + " " + report.lines[13][1];
+    fallback = report.lines
+      .filter(([k]) => ["Экономика", "Риски и возможности"].includes(k))
+      .map(([, v]) => v)
+      .join(" ");
   }
   if (task === "diplomacy") {
     const other = w.countries[req.target];
@@ -111,8 +115,9 @@ export async function advise(store, w, req, request = fetch) {
       state: c.name,
       title: w.pending.title,
       body: w.pending.body,
+      analysis: eventBrief(w).advice,
     });
-    fallback = w.pending.title + ". " + w.pending.body;
+    fallback = eventBrief(w).advice;
   }
   if (req.mode === "offline")
     return task === "decree"

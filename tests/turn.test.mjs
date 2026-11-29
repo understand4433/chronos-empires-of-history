@@ -127,6 +127,14 @@ test("Старый остаток без метаданных мигрирует
   const w = world({ seed: 515 });
   apply(w, { type: "turn", months: 1200 });
   const legacy = JSON.parse(JSON.stringify(w));
+  // Version 0.1.0 wrote one segment report before each interruption.
+  legacy.reports.push({
+    from: start,
+    to: legacy.at,
+    actor: "nov",
+    balance: legacy.turn.baseline.book,
+    lines: [],
+  });
   delete legacy.turn;
   const migrated = validate(legacy);
   assert.equal(migrated.turn.status, "paused");

@@ -17,6 +17,7 @@ function play(w, months) {
     if (w.pending) apply(w, { type: "event", choice: 1 });
     apply(w, { type: "turn", months: Math.min(1200, end - w.at) });
   }
+  if (w.pending) apply(w, { type: "event", choice: 1 });
   return w;
 }
 const balance = (l) =>
@@ -63,7 +64,7 @@ for (const [years, seed] of [
     for (const h of Object.values(w.annual)) Object.values(h).forEach(balance);
     w.reports.forEach((r) => balance(r.balance));
     assert.ok(w.history.nov.length >= years + 1);
-    assert.equal(w.reports.at(-1).lines.length, 15);
+    assert.equal(w.reports.at(-1).lines.length, 16);
     validate(w);
   });
 test("Воспроизводимость мира и автономная политика", () => {

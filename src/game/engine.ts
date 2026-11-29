@@ -15,7 +15,6 @@ import {
   clamp,
   lands,
   fmt,
-  date,
   defs,
   allPlaces,
   pair,
@@ -270,21 +269,62 @@ function monthly(w: World, c: Country, yearPlan: Ledger) {
   characters(w, c);
   return l;
 }
-function report(
-  w: World,
-  from: number,
-  opening: ReturnType<typeof metric>,
-  balance: Ledger,
-  logStart: number,
-) {
+function baseline(w: World) {
+  const c = w.countries[w.opts.player];
+  const opening = metric(w, c);
+  const book = w.annual[c.id][Math.floor(w.at / 12)] || emptyLedger(c.cash);
+  return { opening, book: { ...book }, logStart: w.journal.length };
+}
+function report(w: World) {
+  const t = w.turn;
+  if (!t?.baseline) return;
+  const { opening, book, logStart } = t.baseline;
+  const from = opening.at;
+  const firstYear = Math.floor(from / 12);
+  const balance = emptyLedger(opening.cash);
+  for (const [year, totals] of Object.entries(w.annual[w.opts.player]))
+    if (+year >= firstYear) merge(balance, totals);
+  for (const key of Object.keys(book) as (keyof Ledger)[])
+    if (key !== "open" && key !== "close") balance[key] -= book[key];
+  balance.close = w.countries[w.opts.player].cash;
   const id = w.opts.player,
     c = w.countries[id],
     m = metric(w, c),
     ps = lands(w, id);
   const entries = w.journal.slice(logStart).filter((e) => e.actor === id);
   const list = (arr: string[]) =>
-    arr.slice(-8).join(" • ") || "Без изменений за период.";
+    arr.slice(-8).join(" • ").slice(0, 3100) || "За период записей нет.";
+  const successions = entries.filter((e) =>
+    /^(Скончался правитель|Отречение)/.test(e.text),
+  );
+  const finished = entries.filter((e) => e.text.startsWith("Завершено:"));
+  const decisions = entries.filter((e) => e.text.startsWith("Решение совета:"));
+  const periodSummary =
+    "За " +
+    (w.at - from) +
+    " мес. " +
+    c.name +
+    " " +
+    (balance.income >= balance.expense
+      ? "завершила период с профицитом "
+      : "завершила период с дефицитом ") +
+    fmt(Math.abs(balance.income - balance.expense)) +
+    " ₽. Завершено проектов: " +
+    finished.length +
+    ". Смен власти: " +
+    successions.length +
+    ". Решений совета: " +
+    decisions.length +
+    ".";
   const lines: [string, string][] = [
+    [
+      "Главные события периода",
+      periodSummary +
+        (decisions.length
+          ? " Последнее решение · " +
+            decisions.at(-1)!.text.replace("Решение совета: ", "")
+          : ""),
+    ],
     [
       "Паспорт государства",
       c.name +
@@ -293,11 +333,10 @@ function report(
         " · " +
         (ps.length ? w.provinces[c.capital].city : "утрачена столица"),
     ],
-    ["Хронология", list(entries.map((e) => date(e.at) + " — " + e.text))],
     [
       "Исполнение указов",
       list(
-        w.journal
+        w.journal.slice(w.reports.at(-1)?.lastEntry ?? 0)
           .filter(
             (e) =>
               e.actor === id && e.at >= from && e.text.startsWith("Подписан"),
@@ -317,18 +356,19 @@ function report(
     ],
     [
       "Бюджет",
-      fmt(balance.open) +
-        " + " +
+      "Казна в начале " +
+        fmt(balance.open) +
+        " ₽. Доходы " +
         fmt(balance.income) +
-        " − " +
+        ", расходы " +
         fmt(balance.expense) +
-        " + " +
+        ", займы " +
         fmt(balance.loans) +
-        " − " +
+        ", погашено " +
         fmt(balance.repaid) +
-        " + (" +
+        ", прочие операции " +
         fmt(balance.other) +
-        ") = " +
+        " ₽. Остаток " +
         fmt(balance.close) +
         " ₽.",
     ],
@@ -337,9 +377,11 @@ function report(
       fmt(opening.pop) +
         " → " +
         fmt(m.pop) +
-        " жителей. Грамотность " +
-        fmt(m.literacy, 2) +
-        "%.",
+        " жителей. Прирост за период " +
+        fmt(m.pop - opening.pop) +
+        ". Ожидаемая продолжительность жизни " +
+        fmt(m.life, 1) +
+        " лет.",
     ],
     [
       "Внутренняя политика",
@@ -350,7 +392,7 @@ function report(
         "/100.",
     ],
     [
-      "Международные отношения",
+      "Дипломатия",
       "Договоры: " +
         w.treaties.filter((t) => [t.a, t.b].includes(id)).length +
         ". Конфликты: " +
@@ -358,11 +400,13 @@ function report(
         ".",
     ],
     [
-      "Правящая семья",
+      "Династия",
       c.people[c.ruler].name +
         " · " +
         c.people[c.ruler].house +
-        ". Возраст " +
+        ". " +
+        (successions.length ? successions.at(-1)!.text + " " : "") +
+        "Возраст " +
         Math.floor((w.at - c.people[c.ruler].born) / 12) +
         ".",
     ],
@@ -372,6 +416,16 @@ function report(
         " единиц знаний. Открытия: " +
         (c.tech.map((t) => techNames[t]).join(", ") || "пока нет") +
         ".",
+    ],
+    [
+      "Образование",
+      "Грамотность населения " +
+        fmt(opening.literacy, 2) +
+        "% → " +
+        fmt(m.literacy, 2) +
+        "%. Расходы по статье образования за период — " +
+        fmt(balance.education) +
+        " ₽.",
     ],
     [
       "Строительство",
@@ -390,7 +444,7 @@ function report(
       ),
     ],
     [
-      "Мировой рейтинг",
+      "Мировое положение",
       "Место по мощи: " +
         (1 +
           Object.values(w.countries).filter(
@@ -408,17 +462,38 @@ function report(
             ? "Внутренние противоречия усилились."
             : "Казна позволяет планировать долгосрочные вложения.",
     ],
-    ["Решения совета", w.pending?.title || "Доступен новый пакет указов."],
+    [
+      "Рекомендации советника",
+      balance.expense > balance.income
+        ? "Доходы периода ниже расходов. Перед подписанием новых строек проверьте смету и оставшиеся взносы."
+        : c.debt > 0
+          ? "Рассмотрите погашение долга, чтобы сократить проценты."
+          : m.literacy < 40
+            ? "Грамотность ниже 40%. Проверьте возможность открытия школы в провинциях."
+            : "Сопоставьте свободную казну со стоимостью проектов следующего совета.",
+    ],
   ];
-  w.reports.push({ from, to: w.at, actor: id, lines, balance });
+  w.reports.push({
+    from,
+    to: w.at,
+    actor: id,
+    lines,
+    balance,
+    opening,
+    closing: m,
+    firstEntry: logStart,
+    lastEntry: w.journal.length,
+    originalStart: t.start,
+    target: t.target,
+  });
+  delete t.baseline;
 }
-function simulate(w: World, steps: number, total: Ledger) {
+function simulate(w: World, steps: number) {
   const c = w.countries[w.opts.player];
   for (let i = 0; i < steps; i++) {
     for (const o of Object.values(w.countries)) {
       if (!lands(w, o.id).length) continue;
-      const l = monthly(w, o, plan(w, o));
-      if (o === c) merge(total, l);
+      monthly(w, o, plan(w, o));
     }
     exchange(w);
     w.at++;
@@ -475,89 +550,46 @@ function simulate(w: World, steps: number, total: Ledger) {
     if (w.pending || !lands(w, c.id).length) break;
   }
 }
-function closeSegment(
-  w: World,
-  begin: number,
-  opening: ReturnType<typeof metric>,
-  total: Ledger,
-  logStart: number,
-) {
-  const c = w.countries[w.opts.player],
-    t = w.turn,
-    left = t ? Math.max(0, t.target - w.at) : 0;
-  w.remaining = left;
-  if (t) {
-    if (w.pending) {
-      t.status = "paused";
-      t.reason = "event";
-    } else if (!lands(w, c.id).length) {
-      t.status = "cancelled";
-      t.reason = "land";
-      w.remaining = 0;
-    } else if (left <= 0) {
-      t.status = "completed";
-      t.reason = w.at >= w.opts.endYear * 12 ? "limit" : "completed";
-    } else {
-      // The simulation only stops early because the campaign limit was reached.
-      t.status = "completed";
-      t.reason = "limit";
-      w.remaining = 0;
-    }
-  }
-  checkpoint(w);
-  report(w, begin, opening, total, logStart);
-}
-export function advance(w: World, months: number, auto = false) {
-  if (w.pending) throw Error("Сначала рассмотрите срочное событие");
-  const c = w.countries[w.opts.player];
-  if (!lands(w, c.id).length) throw Error("Выберите другую державу");
-  if (w.turn?.status === "paused" && w.remaining > 0) return resume(w, auto);
-  const limit = w.opts.endYear * 12;
-  if (w.at >= limit)
-    throw Error("Кампания завершена. Можно продлить её в разделе государства.");
-  const steps = Math.min(months, limit - w.at),
-    begin = w.at;
-  w.turn = {
-    start: begin,
-    target: begin + steps,
-    status: "running",
-    reason: null,
-    auto,
-  };
-  w.remaining = steps;
-  const opening = metric(w, c),
-    logStart = w.journal.length,
-    total = emptyLedger(c.cash);
-  simulate(w, steps, total);
-  closeSegment(w, begin, opening, total, logStart);
-}
-export function resume(w: World, auto?: boolean) {
-  if (w.pending) throw Error("Сначала рассмотрите срочное событие");
-  const c = w.countries[w.opts.player],
-    t = w.turn;
-  if (!t || t.status !== "paused" || w.remaining <= 0)
-    throw Error("Нет приостановленного хода");
-  if (!lands(w, c.id).length) throw Error("Выберите другую державу");
-  const limit = w.opts.endYear * 12,
-    steps = Math.min(w.remaining, limit - w.at);
-  if (steps <= 0) {
-    t.status = "completed";
-    t.reason = "limit";
-    w.remaining = 0;
-    checkpoint(w);
-    return;
-  }
-  if (steps < w.remaining) t.target = w.at + steps;
-  const begin = w.at,
-    opening = metric(w, c),
-    logStart = w.journal.length,
-    total = emptyLedger(c.cash);
-  t.status = "running";
+function advanceSegment(w: World, step: number) {
+  const t = w.turn!;
+  t.baseline ??= baseline(w);
+  simulate(w, Math.min(step, t.target - w.at));
+  w.remaining = t.target - w.at;
   t.reason = null;
+  t.status = "running";
+  if (w.pending) {
+    t.status = "paused";
+    t.reason = "event";
+  } else if (!lands(w, w.opts.player).length) {
+    t.status = "cancelled";
+    t.reason = "land";
+    w.remaining = 0;
+  } else if (!w.remaining) {
+    t.status = "completed";
+    t.reason = w.at >= w.opts.endYear * 12 ? "limit" : "completed";
+  }
+  if (t.status !== "running") checkpoint(w);
+  if (t.status === "completed" || t.status === "cancelled") report(w);
+}
+export function advance(w: World, months: number, auto = false, step = 1200) {
+  if (w.pending) throw Error("Сначала рассмотрите срочное событие");
+  if (!lands(w, w.opts.player).length) throw Error("Выберите другую державу");
+  if (w.turn && ["paused", "running"].includes(w.turn.status))
+    return resume(w, auto, step);
+  const target = Math.min(w.at + months, w.opts.endYear * 12);
+  if (target <= w.at)
+    throw Error("Кампания завершена. Можно продлить её в разделе государства.");
+  w.turn = { start: w.at, target, status: "running", reason: null, auto };
+  advanceSegment(w, step);
+}
+export function resume(w: World, auto?: boolean, step = 1200) {
+  if (w.pending) throw Error("Сначала рассмотрите срочное событие");
+  const t = w.turn;
+  if (!t || !["running", "paused"].includes(t.status) || !w.remaining)
+    throw Error("Нет приостановленного хода");
+  if (!lands(w, w.opts.player).length) throw Error("Выберите другую державу");
   if (auto !== undefined) t.auto = auto;
-  w.remaining = steps;
-  simulate(w, steps, total);
-  closeSegment(w, begin, opening, total, logStart);
+  advanceSegment(w, step);
 }
 export function finishTurn(w: World) {
   if (w.pending) throw Error("Сначала рассмотрите срочное событие");
@@ -566,10 +598,12 @@ export function finishTurn(w: World) {
   if (!t || !["running", "paused"].includes(t.status))
     throw Error("Нет незавершённого периода");
   t.status = "completed";
+  t.baseline ??= baseline(w);
   t.reason = "player";
   w.remaining = 0;
   log(w, c.id, "Период завершён досрочно. Остаток срока снят с учёта.");
   checkpoint(w);
+  report(w);
 }
 export function cancelTurn(w: World) {
   if (w.pending) throw Error("Сначала рассмотрите срочное событие");
@@ -578,10 +612,12 @@ export function cancelTurn(w: World) {
   if (!t || !["running", "paused"].includes(t.status))
     throw Error("Нет незавершённого периода");
   t.status = "cancelled";
+  t.baseline ??= baseline(w);
   t.reason = "player";
   w.remaining = 0;
   log(w, c.id, "Текущий период отменён. Прошедшие месяцы сохранены.");
   checkpoint(w);
+  report(w);
 }
 export function apply(w: World, input: Command) {
   const cmd = command.parse(input),
@@ -601,20 +637,22 @@ export function apply(w: World, input: Command) {
       break;
     case "turn": {
       const action = cmd.action || "start";
-      if (action === "continue") resume(w, cmd.auto);
+      if (action === "continue") resume(w, cmd.auto, cmd.step);
       else if (action === "finish") finishTurn(w);
       else if (action === "cancel") cancelTurn(w);
       else {
         if (!cmd.months) throw Error("Укажите длительность хода");
-        advance(w, cmd.months, cmd.auto ?? false);
+        advance(w, cmd.months, cmd.auto ?? false, cmd.step);
       }
       break;
     }
     case "event":
+      if (w.turn?.status === "paused") w.turn.baseline ??= baseline(w);
       resolve(w, cmd.choice);
       if (w.turn?.status === "paused" && !w.remaining && !w.pending) {
         w.turn.status = "completed";
         w.turn.reason = w.at === w.opts.endYear * 12 ? "limit" : "completed";
+        report(w);
       }
       break;
     case "decrees":

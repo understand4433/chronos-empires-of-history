@@ -22,7 +22,7 @@ test("Досрочно завершённый период не показыва
   assert.equal(turnView(validate(w)).remaining, 0);
   assert.equal(ageAt(w, { born: w.at - 1200, died: w.at - 240 }), 80);
 });
-test("C5: миграция старой оценки и конкурентные изменения из двух подключений", () => {
+test("C5: миграция старой оценки и раздельный учёт двух одновременных резервов", () => {
   const s = new Store(":memory:");
   try {
     s.setPref("usage", { calls: 4, cloud: 2, tokens: 0, reservedUSD: 2 });
