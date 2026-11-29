@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { updateUsage } from "./usage.mjs";
 import { z } from "zod";
 import { catalog, restriction, date, relation } from "../src/game/catalog.ts";
 const answer = z
@@ -155,70 +157,85 @@ export async function advise(store, w, req, request = fetch) {
   )
     throw Error("Для локальной модели нужен loopback, для облачной — HTTPS");
   const model = z.string().trim().min(1).max(150).parse(req.model);
-  const usage = store.pref("usage", {
-    calls: 0,
-    cloud: 0,
-    tokens: 0,
-    reservedUSD: 0,
-  });
+  const hold = randomUUID();
   const cloud = req.mode === "cloud";
-  if (cloud) {
-    const cap = z.number().positive().max(1000).parse(req.cap),
-      maxRate = z.number().positive().max(10000).parse(req.rate);
-    // Reserve against a conservative upper bound in UTF-8 bytes plus output allowance.
-    const ceiling =
-      ((Buffer.byteLength(JSON.stringify(messages)) + 1200) * maxRate) /
-      1000000;
-    if (usage.reservedUSD + ceiling > cap)
-      throw Error("Достигнут заданный лимит расходов");
-    usage.reservedUSD += ceiling;
-    usage.cloud++;
-  }
-  usage.calls++;
-  store.setPref("usage", usage);
-  let response;
+  let reserved = 0,
+    settled = 0,
+    tokens = 0,
+    rate = 0;
+  updateUsage(store, (usage) => {
+    if (cloud) {
+      const cap = z.number().positive().max(1000).parse(req.cap);
+      rate = z.number().positive().max(10000).parse(req.rate);
+      // Reserve against a conservative upper bound in UTF-8 bytes plus output allowance.
+      const ceiling =
+        ((Buffer.byteLength(JSON.stringify(messages)) + 1200) * rate) / 1000000;
+      const spent = Number(usage.spentUSD) || 0,
+        inFlight = Number(usage.reservedUSD) || 0;
+      if (spent + inFlight + ceiling > cap)
+        throw Error("Достигнут заданный лимит расходов");
+      usage.holds[hold] = { pid: process.pid, amount: ceiling };
+      usage.spentUSD = spent;
+      reserved = ceiling;
+      usage.cloud++;
+    }
+    usage.calls++;
+  });
   try {
-    response = await request(
-      endpoint.href.replace(/\/$/, "") + "/chat/completions",
-      {
-        method: "POST",
-        redirect: "error",
-        signal: AbortSignal.timeout(25000),
-        headers: {
-          "Content-Type": "application/json",
-          ...(req.key ? { Authorization: "Bearer " + req.key } : {}),
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: task === "decree" ? 160 : 480,
-          temperature: task === "decree" ? 0 : 0.55,
-          messages,
-        }),
-      },
-    );
-  } catch {
-    throw Error("Советник недоступен. Локальная кампания сохранена.");
-  }
-  if (!response.ok) throw Error("Советник вернул HTTP " + response.status);
-  const payload = await response.json();
-  const content = payload.choices?.[0]?.message?.content;
-  let result;
-  if (task === "decree") result = { ids: parseAdvice(content, allowed) };
-  else {
+    let response;
     try {
-      result = z
-        .object({ narrative: z.string().trim().min(2).max(600) })
-        .strict()
-        .parse(JSON.parse(content));
+      response = await request(
+        endpoint.href.replace(/\/$/, "") + "/chat/completions",
+        {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(25000),
+          headers: {
+            "Content-Type": "application/json",
+            ...(req.key ? { Authorization: "Bearer " + req.key } : {}),
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: task === "decree" ? 160 : 480,
+            temperature: task === "decree" ? 0 : 0.55,
+            messages,
+          }),
+        },
+      );
     } catch {
-      throw Error("Советник вернул неверный формат заметки");
+      throw Error("Советник недоступен. Локальная кампания сохранена.");
+    }
+    if (!response.ok) throw Error("Советник вернул HTTP " + response.status);
+    settled = reserved;
+    const payload = await response.json();
+    tokens = Math.max(
+      0,
+      Number.isSafeInteger(payload.usage?.total_tokens)
+        ? payload.usage.total_tokens
+        : 0,
+    );
+    if (cloud) settled = tokens > 0 ? (tokens * rate) / 1000000 : reserved;
+    const content = payload.choices?.[0]?.message?.content;
+    let result;
+    if (task === "decree") result = { ids: parseAdvice(content, allowed) };
+    else {
+      try {
+        result = z
+          .object({ narrative: z.string().trim().min(2).max(600) })
+          .strict()
+          .parse(JSON.parse(content));
+      } catch {
+        throw Error("Советник вернул неверный формат заметки");
+      }
+    }
+    return result;
+  } finally {
+    if (reserved || tokens > 0) {
+      updateUsage(store, (latest) => {
+        delete latest.holds[hold];
+        latest.spentUSD = (Number(latest.spentUSD) || 0) + settled;
+        latest.tokens = (Number(latest.tokens) || 0) + tokens;
+      });
     }
   }
-  const latest = store.pref("usage", usage);
-  latest.tokens += Math.max(
-    0,
-    Math.min(100000, Number(payload.usage?.total_tokens) || 0),
-  );
-  store.setPref("usage", latest);
-  return result;
 }

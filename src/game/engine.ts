@@ -412,18 +412,8 @@ function report(
   ];
   w.reports.push({ from, to: w.at, actor: id, lines, balance });
 }
-export function advance(w: World, months: number) {
-  if (w.pending) throw Error("Сначала рассмотрите срочное событие");
-  const c = w.countries[w.opts.player],
-    begin = w.at,
-    m = metric(w, c),
-    idx = w.journal.length,
-    total = emptyLedger(c.cash);
-  if (!lands(w, c.id).length) throw Error("Выберите другую державу");
-  const limit = w.opts.endYear * 12;
-  if (w.at >= limit)
-    throw Error("Кампания завершена. Можно продлить её в разделе государства.");
-  const steps = Math.min(months, limit - w.at);
+function simulate(w: World, steps: number, total: Ledger) {
+  const c = w.countries[w.opts.player];
   for (let i = 0; i < steps; i++) {
     for (const o of Object.values(w.countries)) {
       if (!lands(w, o.id).length) continue;
@@ -484,9 +474,114 @@ export function advance(w: World, months: number) {
     }
     if (w.pending || !lands(w, c.id).length) break;
   }
-  w.remaining = steps - (w.at - begin);
+}
+function closeSegment(
+  w: World,
+  begin: number,
+  opening: ReturnType<typeof metric>,
+  total: Ledger,
+  logStart: number,
+) {
+  const c = w.countries[w.opts.player],
+    t = w.turn,
+    left = t ? Math.max(0, t.target - w.at) : 0;
+  w.remaining = left;
+  if (t) {
+    if (w.pending) {
+      t.status = "paused";
+      t.reason = "event";
+    } else if (!lands(w, c.id).length) {
+      t.status = "cancelled";
+      t.reason = "land";
+      w.remaining = 0;
+    } else if (left <= 0) {
+      t.status = "completed";
+      t.reason = w.at >= w.opts.endYear * 12 ? "limit" : "completed";
+    } else {
+      // The simulation only stops early because the campaign limit was reached.
+      t.status = "completed";
+      t.reason = "limit";
+      w.remaining = 0;
+    }
+  }
   checkpoint(w);
-  report(w, begin, m, total, idx);
+  report(w, begin, opening, total, logStart);
+}
+export function advance(w: World, months: number, auto = false) {
+  if (w.pending) throw Error("Сначала рассмотрите срочное событие");
+  const c = w.countries[w.opts.player];
+  if (!lands(w, c.id).length) throw Error("Выберите другую державу");
+  if (w.turn?.status === "paused" && w.remaining > 0) return resume(w, auto);
+  const limit = w.opts.endYear * 12;
+  if (w.at >= limit)
+    throw Error("Кампания завершена. Можно продлить её в разделе государства.");
+  const steps = Math.min(months, limit - w.at),
+    begin = w.at;
+  w.turn = {
+    start: begin,
+    target: begin + steps,
+    status: "running",
+    reason: null,
+    auto,
+  };
+  w.remaining = steps;
+  const opening = metric(w, c),
+    logStart = w.journal.length,
+    total = emptyLedger(c.cash);
+  simulate(w, steps, total);
+  closeSegment(w, begin, opening, total, logStart);
+}
+export function resume(w: World, auto?: boolean) {
+  if (w.pending) throw Error("Сначала рассмотрите срочное событие");
+  const c = w.countries[w.opts.player],
+    t = w.turn;
+  if (!t || t.status !== "paused" || w.remaining <= 0)
+    throw Error("Нет приостановленного хода");
+  if (!lands(w, c.id).length) throw Error("Выберите другую державу");
+  const limit = w.opts.endYear * 12,
+    steps = Math.min(w.remaining, limit - w.at);
+  if (steps <= 0) {
+    t.status = "completed";
+    t.reason = "limit";
+    w.remaining = 0;
+    checkpoint(w);
+    return;
+  }
+  if (steps < w.remaining) t.target = w.at + steps;
+  const begin = w.at,
+    opening = metric(w, c),
+    logStart = w.journal.length,
+    total = emptyLedger(c.cash);
+  t.status = "running";
+  t.reason = null;
+  if (auto !== undefined) t.auto = auto;
+  w.remaining = steps;
+  simulate(w, steps, total);
+  closeSegment(w, begin, opening, total, logStart);
+}
+export function finishTurn(w: World) {
+  if (w.pending) throw Error("Сначала рассмотрите срочное событие");
+  const c = w.countries[w.opts.player],
+    t = w.turn;
+  if (!t || !["running", "paused"].includes(t.status))
+    throw Error("Нет незавершённого периода");
+  t.status = "completed";
+  t.reason = "player";
+  w.remaining = 0;
+  log(w, c.id, "Период завершён досрочно. Остаток срока снят с учёта.");
+  checkpoint(w);
+}
+export function cancelTurn(w: World) {
+  if (w.pending) throw Error("Сначала рассмотрите срочное событие");
+  const c = w.countries[w.opts.player],
+    t = w.turn;
+  if (!t || !["running", "paused"].includes(t.status))
+    throw Error("Нет незавершённого периода");
+  t.status = "cancelled";
+  t.reason = "player";
+  w.remaining = 0;
+  log(w, c.id, "Текущий период отменён. Прошедшие месяцы сохранены.");
+  checkpoint(w);
 }
 export function apply(w: World, input: Command) {
   const cmd = command.parse(input),
@@ -504,11 +599,23 @@ export function apply(w: World, input: Command) {
     case "note":
       log(w, c.id, "Запись советника: " + cmd.text);
       break;
-    case "turn":
-      advance(w, cmd.months);
+    case "turn": {
+      const action = cmd.action || "start";
+      if (action === "continue") resume(w, cmd.auto);
+      else if (action === "finish") finishTurn(w);
+      else if (action === "cancel") cancelTurn(w);
+      else {
+        if (!cmd.months) throw Error("Укажите длительность хода");
+        advance(w, cmd.months, cmd.auto ?? false);
+      }
       break;
+    }
     case "event":
       resolve(w, cmd.choice);
+      if (w.turn?.status === "paused" && !w.remaining && !w.pending) {
+        w.turn.status = "completed";
+        w.turn.reason = w.at === w.opts.endYear * 12 ? "limit" : "completed";
+      }
       break;
     case "decrees":
       enact(w, c, cmd.ids, cmd.place || c.capital);
@@ -654,6 +761,7 @@ export function apply(w: World, input: Command) {
       w.opts.player = cmd.target;
       w.pending = null;
       w.remaining = 0;
+      w.turn = null;
       w.lastSigned = {};
       log(w, cmd.target, "Игрок принял управление державой.");
       break;
@@ -706,6 +814,28 @@ export function validate(raw: unknown): World {
     };
   }
   const w = schema.parse(raw);
+  // Save v0.1.0 stored only the remaining months, without the period metadata.
+  if (!w.turn && w.remaining > 0)
+    w.turn = {
+      start: w.reports.at(-1)?.to === w.at ? w.reports.at(-1)!.from : w.at,
+      target: w.at + w.remaining,
+      status: "paused",
+      reason: "event",
+      auto: false,
+    };
+  if (w.turn) {
+    if (
+      w.turn.start < start ||
+      w.turn.start > w.at ||
+      w.turn.target < w.at ||
+      w.turn.target > w.opts.endYear * 12 ||
+      w.turn.target - w.turn.start > 1200
+    )
+      throw Error("Повреждено состояние хода");
+    w.remaining = Math.max(0, w.turn.target - w.at);
+    if (w.turn.status === "completed" || w.turn.status === "cancelled")
+      w.remaining = 0;
+  }
   if (w.at < start || w.at > w.opts.endYear * 12 || !w.countries[w.opts.player])
     throw Error("Нарушена хронология кампании");
   if (

@@ -23,7 +23,7 @@ export function Menu({
         <span>
           <Rose size={34} /> ХРОНИКИ ДЕРЖАВ
         </span>
-        <small>ИЗДАНИЕ ДЛЯ WINDOWS &nbsp; / &nbsp; v0.1.0</small>
+        <small>ИЗДАНИЕ ДЛЯ WINDOWS &nbsp; / &nbsp; v0.1.1</small>
       </header>
       <div className="menu-content">
         <div className="wordmark">
@@ -410,8 +410,9 @@ export function Settings({
         )}
         <p className="muted">
           Запросов {usage.calls}, из них облачных {usage.cloud}. Учтено{" "}
-          {fmt(usage.tokens)} токенов. Зарезервировано{" "}
-          {usage.reservedUSD.toFixed(4)} USD по введённому тарифу.
+          {fmt(usage.tokens)} токенов. Израсходовано{" "}
+          {(usage.spentUSD || 0).toFixed(4)} USD, зарезервировано{" "}
+          {(usage.reservedUSD || 0).toFixed(4)} USD по введённому тарифу.
         </p>
         <button className="gold">Сохранить настройки</button>
       </form>

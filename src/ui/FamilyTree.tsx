@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { World } from "../game/model.ts";
-import { date } from "../game/catalog.ts";
+import { date, fmt } from "../game/catalog.ts";
+import { ageAt } from "../game/turn.ts";
 import { Icon } from "./shared.tsx";
 type Member = { country: string; index: number };
 export function FamilyTree({ w }: { w: World }) {
@@ -14,7 +15,8 @@ export function FamilyTree({ w }: { w: World }) {
     p.parent === member.index ? [{ country: c.id, index: i }] : [],
   );
   const node = (m: Member) => {
-    const p = w.countries[m.country].people[m.index];
+    const country = w.countries[m.country],
+      p = country.people[m.index];
     return (
       <button
         type="button"
@@ -22,9 +24,16 @@ export function FamilyTree({ w }: { w: World }) {
         key={m.country + m.index}
         onClick={() => setMember(m)}
       >
-        <strong>{p.name}</strong>
+        <strong>
+          {p.name}
+          {m.index === country.ruler
+            ? " ♛"
+            : m.index === country.heir
+              ? " ◇"
+              : ""}
+        </strong>
         <small>
-          {p.house} · {Math.floor(p.born / 12)}
+          {p.house} · {ageAt(w, p)} лет · р. {date(p.born)}
         </small>
       </button>
     );
@@ -40,7 +49,12 @@ export function FamilyTree({ w }: { w: World }) {
         >
           {c.people.map((p, i) => (
             <option key={i} value={i}>
-              {p.name} · {p.house} · {Math.floor(p.born / 12)}
+              {p.name} · {p.house} · {ageAt(w, p)} лет
+              {i === c.ruler
+                ? " · правитель"
+                : i === c.heir
+                  ? " · наследник"
+                  : ""}
             </option>
           ))}
         </select>
@@ -59,7 +73,8 @@ export function FamilyTree({ w }: { w: World }) {
         </strong>
         <small>
           {date(person.born)} —{" "}
-          {person.died === null ? "ныне" : date(person.died)}
+          {person.died === null ? "ныне" : date(person.died)} ·{" "}
+          {ageAt(w, person)} лет · здоровье {fmt(person.health)}%
         </small>
       </div>
       {children.length > 0 && (

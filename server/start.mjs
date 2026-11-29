@@ -1,3 +1,4 @@
+import { readUsage } from "./usage.mjs";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -118,12 +119,7 @@ const app = http.createServer(async (req, res) => {
             slots: db.list(),
             prefs: db.pref("settings", defaults),
             mods: db.pref("mods", []),
-            usage: db.pref("usage", {
-              calls: 0,
-              cloud: 0,
-              tokens: 0,
-              reservedUSD: 0,
-            }),
+            usage: readUsage(db),
           });
         case "mods": {
           const mods = z

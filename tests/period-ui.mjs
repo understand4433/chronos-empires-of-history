@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { once } from "node:events";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { chromium } from "playwright-core";
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), "chronos-period-")),
+  shots = path.resolve(".verification", "period");
+fs.mkdirSync(shots, { recursive: true });
+let server, browser;
+async function start() {
+  server = spawn(process.execPath, ["server/start.mjs", "--native"], {
+    env: { ...process.env, CHRONOS_DATA: folder },
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  return (await once(createInterface({ input: server.stdout }), "line"))[0];
+}
+async function stop() {
+  if (server && server.exitCode === null) {
+    const done = once(server, "exit");
+    server.stdin.end();
+    await done;
+  }
+}
+try {
+  browser = await chromium.launch({
+    executablePath:
+      process.env.CHRONOS_EDGE ||
+      path.join(
+        process.env["ProgramFiles(x86)"],
+        "Microsoft/Edge/Application/msedge.exe",
+      ),
+    headless: true,
+  });
+  const page = await browser.newPage({
+    viewport: { width: 1600, height: 900 },
+  });
+  page.setDefaultTimeout(7000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.goto(await start());
+  await button("Новая кампания").click();
+  await page.getByLabel("Seed мира").fill("515");
+  await button("Начать кампанию").click();
+  await page.getByLabel("Длительность хода").selectOption("1200");
+  await button("Завершить ход").click();
+  await page.locator("dialog .turn-summary").waitFor();
+  assert.match(
+    await page.locator("dialog .turn-summary").innerText(),
+    /1 месяц/,
+  );
+  await page.screenshot({ path: path.join(shots, "event.png") });
+  await stop();
+  await page.goto(await start());
+  await button("Продолжить игру").click();
+  await button("Созвать совет").click();
+  await page.locator("dialog .actions button").last().click();
+  await page.locator(".next").filter({ hasText: "Продолжить ход" }).waitFor();
+  await page.screenshot({ path: path.join(shots, "period.png") });
+  await page.locator(".next").click();
+  await page.locator("dialog .turn-summary").waitFor();
+  await page.locator("dialog .actions button").last().click();
+  await button("Завершить досрочно").click();
+  await page
+    .locator(".turn-progress-meta")
+    .filter({ hasText: "Осталось: 0 мес." })
+    .waitFor();
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS · seed 515, целевая дата, перезапуск на событии, явное решение, продолжение, повторная остановка, досрочное завершение.",
+  );
+} finally {
+  if (browser) await browser.close();
+  await stop();
+  fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+}

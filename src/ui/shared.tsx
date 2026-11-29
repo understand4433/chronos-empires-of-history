@@ -23,7 +23,13 @@ export interface Prefs {
 export interface Init {
   slots: Slot[];
   prefs: Prefs;
-  usage: { calls: number; cloud: number; tokens: number; reservedUSD: number };
+  usage: {
+    calls: number;
+    cloud: number;
+    tokens: number;
+    reservedUSD: number;
+    spentUSD: number;
+  };
 }
 export async function api<T>(name: string, body: unknown = {}): Promise<T> {
   const r = await fetch("/api/" + name, {

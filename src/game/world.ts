@@ -176,6 +176,7 @@ export function create(input: Options, identifier: string): World {
     reports: [],
     pending: null,
     remaining: 0,
+    turn: null,
     lastSigned: {},
   };
   for (const d of scenario) {

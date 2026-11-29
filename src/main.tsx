@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { date, defs, fmt, lands, terms } from "./game/catalog.ts";
 import { metric, plan } from "./game/world.ts";
 import { eventChoices } from "./game/politics.ts";
+import { ageAt, turnView } from "./game/turn.ts";
 import type { World, Command } from "./game/model.ts";
 import {
   Menu,
@@ -31,16 +32,18 @@ import {
 } from "./ui/shared.tsx";
 import type { Slot, Init, Prefs } from "./ui/shared.tsx";
 import "./style.css";
-const duration = (n: number) =>
-  n === 1
-    ? "1 месяц"
-    : n < 12
-      ? n + " мес."
-      : n === 12
-        ? "1 год"
-        : n <= 48
-          ? n / 12 + " года"
-          : n / 12 + " лет";
+const duration = (n: number): string =>
+  n > 12 && n % 12 !== 0
+    ? duration(n - (n % 12)) + " " + duration(n % 12)
+    : n === 1
+      ? "1 месяц"
+      : n < 12
+        ? n + " мес."
+        : n === 12
+          ? "1 год"
+          : n <= 48
+            ? n / 12 + " года"
+            : n / 12 + " лет";
 function useMusic(volume: number) {
   useEffect(() => {
     if (!volume) return;
@@ -92,6 +95,7 @@ function App() {
     [mods, setMods] = useState<Template[]>([]),
     [nav, setNav] = useState(false);
   const inFlight = useRef(false),
+    autoBeforeEvent = useRef(false),
     toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const notify = useCallback((s: string) => {
     setMsg(s);
@@ -139,6 +143,7 @@ function App() {
     setModal("");
     setSection("Атлас");
     pick(world.countries[world.opts.player].capital);
+    autoBeforeEvent.current = false;
     setAuto(false);
     setNav(false);
   }
@@ -183,16 +188,57 @@ function App() {
         open("Атлас");
       }
       if (next.pending) {
+        if (cmd.type === "turn") autoBeforeEvent.current = auto;
         setAuto(false);
         setModal("Совет");
-      } else if (cmd.type === "event") setModal("");
+      } else if (cmd.type === "event") {
+        setModal("");
+        if (autoBeforeEvent.current && next.remaining > 0) {
+          autoBeforeEvent.current = true;
+          setAuto(true);
+        }
+      }
       if (cmd.type === "turn") {
-        if (next.at >= next.opts.endYear * 12) {
+        const view = turnView(next);
+        if (next.pending && view) {
+          notify(
+            "Ход приостановлен событием · " +
+              date(next.at) +
+              ". Прошло " +
+              duration(view.elapsed) +
+              " из " +
+              duration(view.total) +
+              ", осталось " +
+              duration(view.remaining) +
+              ".",
+          );
+        } else if (next.at >= next.opts.endYear * 12) {
           setAuto(false);
           notify("Достигнут конечный год кампании. Доступно продление.");
+        } else if (view?.status === "cancelled") {
+          notify("Период отменён · " + date(next.at) + ".");
+        } else if (view?.status === "paused") {
+          notify(
+            "Ход приостановлен · " +
+              date(next.at) +
+              ". Осталось " +
+              duration(view.remaining) +
+              ".",
+          );
+        } else if (view?.reason === "player") {
+          notify(
+            "Период завершён досрочно · " +
+              date(next.at) +
+              ". Прошло " +
+              duration(view.elapsed) +
+              ".",
+          );
         } else
           notify(
-            "Ход завершён · " + date(next.at) + ". Доклад сохранён в летописи.",
+            "Ход завершён · " +
+              date(next.at) +
+              (view ? ". Прошло " + duration(view.elapsed) : "") +
+              ". Доклад сохранён в летописи.",
           );
       } else if (cmd.type !== "event")
         notify(next.journal.at(-1)?.text || "Решение принято.");
@@ -201,7 +247,11 @@ function App() {
   const months = term === "custom" ? custom : Number(term);
   useEffect(() => {
     if (!w || !auto || modal || busy || w.pending) return;
-    const id = setTimeout(() => void run({ type: "turn", months }), 2000);
+    const id = setTimeout(() => {
+      if (w.turn?.status === "paused" && w.remaining > 0)
+        void run({ type: "turn", action: "continue", auto: true });
+      else void run({ type: "turn", months, action: "start", auto: true });
+    }, 2000);
     return () => clearTimeout(id);
   }, [auto, w, busy, modal, months]);
   useEffect(() => {
@@ -223,6 +273,9 @@ function App() {
     m = w && c ? metric(w, c) : null,
     b = w && c ? plan(w, c) : null,
     r = c?.people[c.ruler],
+    v = w ? turnView(w) : null,
+    canContinue =
+      !!w && !!v && v.status === "paused" && v.remaining > 0 && !w.pending,
     latest = init?.slots.find((s) => s.slot === "auto");
   const close = () => setModal("");
   const current = async (p: Prefs) => {
@@ -388,8 +441,7 @@ function App() {
                   <strong>{r.name}</strong>
                   <em>{r.house}</em>
                   <small>
-                    {Math.floor((w.at - r.born) / 12)} лет · здоровье{" "}
-                    {fmt(r.health)}%
+                    {ageAt(w, r)} лет · здоровье {fmt(r.health)}%
                   </small>
                 </div>
               </button>
@@ -511,11 +563,52 @@ function App() {
             >
               <Icon name="book" />
             </button>
+            {v && (
+              <div className="turn-progress" role="status">
+                <div className="turn-progress-head">
+                  <small>ПЕРИОД ХОДА</small>
+                  <span>
+                    {date(v.start)} → {date(v.target)}
+                  </span>
+                  <b>{v.percent}%</b>
+                </div>
+                <progress value={v.percent} max={100} />
+                <div className="turn-progress-meta">
+                  <span>Прошло: {duration(v.elapsed)}</span>
+                  <span>Осталось: {duration(v.remaining)}</span>
+                  <span>
+                    {v.statusText} · {v.reasonText}
+                  </span>
+                </div>
+                {v.status === "paused" && !w.pending && (
+                  <div className="turn-progress-actions">
+                    <button
+                      onClick={() =>
+                        run({ type: "turn", action: "continue", auto })
+                      }
+                    >
+                      Продолжить период
+                    </button>
+                    <button
+                      onClick={() => run({ type: "turn", action: "finish" })}
+                    >
+                      Завершить досрочно
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="time-controls">
               <select
                 aria-label="Длительность хода"
                 value={term}
                 onChange={(e) => setTerm(e.target.value)}
+                disabled={canContinue}
+                title={
+                  canContinue
+                    ? "Сначала продолжите или завершите текущий период"
+                    : undefined
+                }
               >
                 {terms.map((n) => (
                   <option value={n} key={n}>
@@ -532,6 +625,7 @@ function App() {
                   max="1200"
                   value={custom || ""}
                   onChange={(e) => setCustom(+e.target.value)}
+                  disabled={canContinue}
                 />
               )}
               <button
@@ -539,35 +633,44 @@ function App() {
                 aria-label={auto ? "Пауза" : "Автоход"}
                 title={auto ? "Пауза" : "Автоход каждые 2 секунды"}
                 disabled={!!w.pending || months < 1 || months > 1200}
-                onClick={() => setAuto(!auto)}
+                onClick={() => {
+                  const next = !auto;
+                  setAuto(next);
+                  autoBeforeEvent.current = next;
+                }}
               >
                 <Icon name={auto ? "pause" : "play"} size={15} />
               </button>
-              {w.remaining > 0 && !w.pending && (
-                <button
-                  onClick={() => run({ type: "turn", months: w.remaining })}
-                >
-                  Остаток · {w.remaining} мес.
-                </button>
-              )}
               <button
                 className="gold next"
-                disabled={busy || (!w.pending && (months < 1 || months > 1200))}
+                disabled={
+                  busy ||
+                  (!w.pending && !canContinue && (months < 1 || months > 1200))
+                }
                 onClick={() =>
                   w.pending
                     ? openModal("Совет")
-                    : w.at >= w.opts.endYear * 12 || !lands(w, c.id).length
-                      ? open("Государство")
-                      : run({ type: "turn", months })
+                    : canContinue
+                      ? run({ type: "turn", action: "continue", auto })
+                      : w.at >= w.opts.endYear * 12 || !lands(w, c.id).length
+                        ? open("Государство")
+                        : run({
+                            type: "turn",
+                            months,
+                            action: "start",
+                            auto,
+                          })
                 }
               >
                 {w.pending
                   ? "Созвать совет"
-                  : w.at >= w.opts.endYear * 12
-                    ? "Итоги кампании"
-                    : !lands(w, c.id).length
-                      ? "Выбрать державу"
-                      : "Завершить ход"}
+                  : canContinue
+                    ? "Продолжить ход · " + duration(v?.remaining || 0)
+                    : w.at >= w.opts.endYear * 12
+                      ? "Итоги кампании"
+                      : !lands(w, c.id).length
+                        ? "Выбрать державу"
+                        : "Завершить ход"}
                 <Icon name="arrow" />
               </button>
             </div>
@@ -666,6 +769,12 @@ function App() {
       )}
       {modal === "Совет" && w?.pending && (
         <Modal title={w.pending.title} close={close}>
+          {v && (
+            <p className="turn-summary">
+              {date(v.start)} → {date(v.target)} · Ход приостановлен. Прошло{" "}
+              {duration(v.elapsed)}, осталось {duration(v.remaining)}.
+            </p>
+          )}
           <p>{w.pending.body}</p>
           <Counsel
             w={w}

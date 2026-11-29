@@ -201,6 +201,26 @@ const report = z.object({
   lines: z.array(z.tuple([word, z.string().max(3200)])),
   balance: ledger,
 });
+export const turnStatuses = [
+  "running",
+  "paused",
+  "completed",
+  "cancelled",
+] as const;
+export const turnReasons = [
+  "event",
+  "land",
+  "limit",
+  "completed",
+  "player",
+] as const;
+export const turnState = z.object({
+  start: n.int(),
+  target: n.int(),
+  status: z.enum(turnStatuses),
+  reason: z.enum(turnReasons).nullable(),
+  auto: z.boolean().default(false),
+});
 export const schema = z.object({
   version: z.literal(2),
   id,
@@ -258,6 +278,7 @@ export const schema = z.object({
     })
     .nullable(),
   remaining: pos.int(),
+  turn: turnState.nullable().default(null),
   lastSigned: z.record(id, n.int()),
 });
 export type World = z.infer<typeof schema>;
@@ -267,7 +288,12 @@ export type Ledger = z.infer<typeof ledger>;
 export type Metric = z.infer<typeof metric>;
 export type Options = z.infer<typeof options>;
 export const command = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("turn"), months: n.int().min(1).max(1200) }),
+  z.object({
+    type: z.literal("turn"),
+    months: n.int().min(1).max(1200).optional(),
+    action: z.enum(["start", "continue", "finish", "cancel"]).optional(),
+    auto: z.boolean().optional(),
+  }),
   z.object({
     type: z.literal("decrees"),
     ids: z.array(id).min(1).max(12),

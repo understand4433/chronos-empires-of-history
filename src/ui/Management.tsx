@@ -16,6 +16,7 @@ import {
 } from "../game/catalog.ts";
 import { goods, goodNames, materials } from "../game/market.ts";
 import { metric, plan } from "../game/world.ts";
+import { ageAt } from "../game/turn.ts";
 import { api, Icon, Pair, Stat } from "./shared.tsx";
 import type { Prefs, Run } from "./shared.tsx";
 export interface Template {
@@ -797,9 +798,19 @@ export function Management({
       <>
         <h3>{r.house}</h3>
         <Pair name="Правитель" value={r.name} />
+        <Pair name="Возраст правителя" value={ageAt(w, r) + " лет"} />
+        <Pair name="Здоровье правителя" value={fmt(r.health) + "%"} />
+        <Pair name="Дата рождения" value={date(r.born)} />
         <Pair
           name="Преемник в семье"
-          value={c.heir === null ? "Не определён" : c.people[c.heir].name}
+          value={
+            c.heir === null
+              ? "Не определён"
+              : c.people[c.heir].name +
+                " · " +
+                ageAt(w, c.people[c.heir]) +
+                " лет"
+          }
         />
         <div className="actions">
           {btn(
@@ -829,7 +840,12 @@ export function Management({
         {c.people.map((q, i) => (
           <details key={i}>
             <summary>
-              {q.name} · {q.house} {i === c.ruler ? "♛" : ""}
+              {q.name} · {q.house}{" "}
+              {i === c.ruler
+                ? "♛ правитель"
+                : i === c.heir
+                  ? "◇ наследник"
+                  : ""}
             </summary>
             <Pair
               name="Годы жизни"
@@ -837,6 +853,8 @@ export function Management({
                 date(q.born) + " — " + (q.died === null ? "ныне" : date(q.died))
               }
             />
+            <Pair name="Возраст" value={ageAt(w, q) + " лет"} />
+            <Pair name="Здоровье" value={fmt(q.health) + "%"} />
             <Pair
               name="Родитель"
               value={
