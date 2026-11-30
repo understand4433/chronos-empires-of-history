@@ -35,7 +35,7 @@ Copy-Item -LiteralPath "$SdkDir\lib\net462\Microsoft.Web.WebView2.WinForms.dll",
 Copy-Item -Path licenses\* -Destination "$release\licenses" -Force
 Copy-Item -LiteralPath "$SdkDir\LICENSE.txt" -Destination "$release\licenses\WebView2.txt" -Force
 Copy-Item -LiteralPath "$SdkDir\NOTICE.txt" -Destination "$release\licenses\WebView2-NOTICE.txt" -Force
-Copy-Item -LiteralPath 'README.md','ROADMAP.md','GAME_DESIGN.md','ARCHITECTURE.md','TEST_REPORT.md','CHANGELOG.md','DEV_HANDOFF.md' -Destination $release -Force
+Copy-Item -LiteralPath 'README.md','ROADMAP.md','GAME_DESIGN.md','ARCHITECTURE.md','TEST_REPORT.md','CHANGELOG.md','DEV_HANDOFF.md','COMMERCIAL_READINESS.md','CALIBRATION.md' -Destination $release -Force
 $source=Join-Path $release 'licenses\atlas-source'
 foreach($folder in @('data','scripts')){New-Item -ItemType Directory -Force -Path (Join-Path $source $folder) | Out-Null}
 Copy-Item -LiteralPath data/world_1400.geojson,data/rivers.geojson,data/scenario.json -Destination (Join-Path $source 'data') -Force

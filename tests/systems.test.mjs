@@ -39,10 +39,13 @@ test("Товарные потоки, цены, частный капитал и 
   w.treaties.push({ a: a.id, b: b.id, kind: "Торговля", at: w.at });
   const capital = a.market.purse + b.market.purse,
     book = a.cash + b.cash;
-  exchange(w);
+  const duties = Object.values(exchange(w)).reduce((sum, x) => sum + x, 0);
   assert.ok(b.market.goods.iron.imports > 0);
   assert.equal(a.market.goods.iron.exports, b.market.goods.iron.imports);
-  assert.ok(Math.abs(capital - a.market.purse - b.market.purse) < 1e-7);
+  assert.ok(duties > 0);
+  assert.ok(
+    Math.abs(capital - a.market.purse - b.market.purse - duties) < 1e-7,
+  );
   assert.equal(a.cash + b.cash, book);
   for (const k of goods) {
     assert.ok(a.market.goods[k].price > 0);

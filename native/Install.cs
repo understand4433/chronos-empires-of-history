@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Windows.Forms;
 internal static class Installer {
     [STAThread] public static void Main(string[] args){
-        var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Chronos Empires","0.2.0");
+        var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Chronos Empires","0.2.1");
         bool verify=args.Length==2 && args[0]=="--test-install";
         if(verify)root=Path.GetFullPath(args[1]);
         if(!verify && MessageBox.Show("Установить Chronos: Empires of History в папку\n"+root+"?","Chronos · Установка",MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;

@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { date, defs, era, fmt } from "../game/catalog.ts";
+import { date, realmShort, era, fmt } from "../game/catalog.ts";
 import type { Metric, World } from "../game/model.ts";
 import { turnView } from "../game/turn.ts";
 import { Graph } from "./Graph.tsx";
 import { Icon } from "./shared.tsx";
 
 function Timeline({
+  w,
   entries,
   actor,
 }: {
+  w: World;
   entries: World["journal"];
   actor: string;
 }) {
@@ -52,7 +54,7 @@ function Timeline({
               <small>
                 {date(e.at)} ·{" "}
                 {(e.participants ?? [e.actor])
-                  .map((id) => defs[id]?.short)
+                  .map((id) => realmShort(w, id))
                   .join(" · ")}
               </small>
               <p>{e.text}</p>
@@ -104,6 +106,7 @@ export function TimeScreen({
         <button onClick={skip}>Пропустить анимацию</button>
       </div>
       <Timeline
+        w={w}
         entries={w.journal.slice(
           w.turn?.baseline?.logStart ?? w.journal.length,
         )}
@@ -150,7 +153,7 @@ export function Report({
     <div className="chron">
       <header className="folio">
         <small>
-          {defs[r.actor].short} · {r.to - r.from} мес.
+          {realmShort(w, r.actor)} · {r.to - r.from} мес.
         </small>
         <h3>
           {date(r.from)} — {date(r.to)}
@@ -192,6 +195,7 @@ export function Report({
       </div>
       {tab === "Хронология" ? (
         <Timeline
+          w={w}
           actor={r.actor}
           entries={
             r.firstEntry === undefined

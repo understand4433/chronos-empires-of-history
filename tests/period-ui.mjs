@@ -9,6 +9,7 @@ import { chromium } from "playwright-core";
 import { Store } from "../server/store.mjs";
 import { basic } from "../src/game/world.ts";
 import { apply } from "../src/game/engine.ts";
+import { agent, transfer } from "../src/game/politics.ts";
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "chronos-period-")),
   shots = path.resolve(".verification", "period");
 fs.mkdirSync(shots, { recursive: true });
@@ -161,9 +162,42 @@ try {
   await button("Продолжить игру").click();
   await conquered.waitFor({ state: "attached" });
   assert.equal(await region.getAttribute("fill"), after);
+  await stop();
+  const foundedDb = new Store(path.join(folder, "chronos.sqlite"));
+  let newId;
+  try {
+    const w = foundedDb.newCampaign({
+      ...basic,
+      player: "hre",
+      mode: "Режим режиссёра",
+      events: "Отключены",
+    });
+    transfer(w, "pol1", "hre");
+    w.countries.hre.stability = 37;
+    agent(w, w.countries.hre);
+    newId = w.provinces.pol1.owner;
+    assert.match(newId, /^state-pol1-/);
+    apply(w, { type: "switch", target: newId });
+    foundedDb.put(w, "auto");
+  } finally {
+    foundedDb.close();
+  }
+  await page.goto(await start());
+  await button("Продолжить игру").click();
+  await page
+    .locator("path[data-province=pol1][data-owner=" + newId + "]")
+    .waitFor({ state: "attached" });
+  assert.ok(await page.locator("text[data-country=" + newId + "]").count());
+  await page
+    .locator(".sidebar")
+    .getByRole("button", { name: "Государственное устройство", exact: true })
+    .click();
+  await page.getByText("Герб, знамя и титул", { exact: true }).click();
+  await page.getByLabel("Титул правителя").waitFor();
+  await page.screenshot({ path: path.join(shots, "founded-state.png") });
   assert.deepEqual(errors, []);
   console.log(
-    "PASS · seed 515, целевая дата, перезапуск на событии, явное решение, продолжение, повторная остановка, досрочное завершение, новый цвет и владелец после мира и перезапуска.",
+    "PASS · seed 515, целевая дата, перезапуск на событии, явное решение, продолжение, повторная остановка, досрочное завершение, новый цвет и владелец после мира и перезапуска, управление новой державой после загрузки.",
   );
 } finally {
   if (browser) await browser.close();

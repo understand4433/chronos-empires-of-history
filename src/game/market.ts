@@ -1,5 +1,5 @@
 import type { Country, Province, World } from "./model.ts";
-import { allPlaces, clamp, lands, pair } from "./catalog.ts";
+import { allPlaces, clamp, lands } from "./catalog.ts";
 
 export const goods = ["grain", "timber", "iron", "tools"] as const;
 export type Good = (typeof goods)[number];
@@ -54,11 +54,21 @@ export function countPeople(
     working = previous - a.young - a.old;
   const born = Math.max(0, Math.round(births)),
     dead = Math.min(previous, Math.max(0, Math.round(deaths)));
-  p.pop = Math.max(1, previous + born - dead + migration);
+  p.pop = Math.max(0, previous + born - dead + migration);
   const adults = Math.round(a.young / 192),
     elderly = Math.round(working / 576);
-  a.young = clamp(a.young + born - adults - Math.round(dead * 0.4), 0, p.pop);
-  a.old = clamp(a.old + elderly - Math.round(dead * 0.36), 0, p.pop - a.young);
+  const ageWeights = a.young * 0.9 + working * 0.55 + a.old * 3.2;
+  const youngDeaths = Math.min(
+    a.young,
+    Math.round((dead * a.young * 0.9) / Math.max(1, ageWeights)),
+  );
+  const oldDeaths = Math.min(
+    dead - youngDeaths,
+    a.old,
+    Math.round((dead * a.old * 3.2) / Math.max(1, ageWeights)),
+  );
+  a.young = clamp(a.young + born - adults - youngDeaths, 0, p.pop);
+  a.old = clamp(a.old + elderly - oldDeaths, 0, p.pop - a.young);
   a.births = born;
   a.deaths = dead;
   a.migrants = p.pop - previous - born + dead;
@@ -125,6 +135,7 @@ export function supply(
   }
 }
 export function exchange(w: World) {
+  const duties: Record<string, number> = {};
   for (const treaty of w.treaties) {
     if (treaty.kind !== "Торговля") continue;
     const a = w.countries[treaty.a],
@@ -144,17 +155,19 @@ export function exchange(w: World) {
           s.stock - s.need * 1.7,
           d.need * 2.6 - d.stock,
           d.need * 0.3,
-          buyer.market.purse / price,
+          buyer.market.purse / (price * 1.04),
         ),
       );
       if (amount <= 0) continue;
       const cost = amount * price;
+      const duty = Math.floor(cost * 0.04);
+      duties[buyer.id] = (duties[buyer.id] ?? 0) + duty;
       s.stock -= amount;
       d.stock += amount;
       s.exports += amount;
       d.imports += amount;
       seller.market.purse += cost;
-      buyer.market.purse = Math.max(0, buyer.market.purse - cost);
+      buyer.market.purse = Math.max(0, buyer.market.purse - cost - duty);
     }
   }
   for (const c of Object.values(w.countries)) {
@@ -190,6 +203,7 @@ export function exchange(w: World) {
       c.stability - (0.2 * grain.shortage) / Math.max(0.001, grain.need),
     );
   }
+  return duties;
 }
 export function materials(
   c: Country,
@@ -212,10 +226,25 @@ export function materials(
   };
 }
 
+const migrationRoutes = Object.fromEntries(
+  Object.entries(allPlaces).map(([id, x]) => [
+    id,
+    Object.entries(allPlaces).flatMap(([target, y]) => {
+      const distance = Math.hypot((x.lon - y.lon) * 0.6, x.lat - y.lat);
+      return id !== target && distance <= 7 ? [{ target, distance }] : [];
+    }),
+  ]),
+);
 export function migrate(w: World) {
   const destinations = Object.values(w.provinces).filter((p) => p.pop > 0);
   for (const c of Object.values(w.countries)) c.migration = 0;
-  for (const p of destinations) p.census.migrants = 0;
+  for (const p of Object.values(w.provinces)) {
+    p.census.migrants = 0;
+    p.census.arrivals = 0;
+    p.census.foreignArrivals = 0;
+  }
+  const wars = new Set(w.wars.map((t) => t.a + ":" + t.b));
+  const belligerents = new Set(w.wars.flatMap((t) => [t.a, t.b]));
   const destinationsByProvince = destinations.map((p) => {
     const c = w.countries[p.owner];
     return {
@@ -226,21 +255,22 @@ export function migrate(w: World) {
         p.infra * 0.22 +
         p.health * 0.16 +
         Math.min(80, p.grain) * 0.22 -
-        (w.wars.some((t) => [t.a, t.b].includes(c.id)) ? 13 : 0),
+        (belligerents.has(c.id) ? 13 : 0),
     };
   });
+  const byProvince = Object.fromEntries(
+    destinationsByProvince.map((item) => [item.p.id, item]),
+  );
   for (const from of destinationsByProvince) {
     let best: typeof from | undefined;
     let gain = 9;
-    for (const to of destinationsByProvince) {
-      if (from === to) continue;
-      const x = allPlaces[from.p.id],
-        y = allPlaces[to.p.id];
-      const distance = Math.hypot((x.lon - y.lon) * 0.6, x.lat - y.lat);
-      if (distance > 7) continue;
+    for (const { target, distance } of migrationRoutes[from.p.id]) {
+      const to = byProvince[target];
       if (
-        from.c !== to.c &&
-        w.wars.some((t) => pair(t.a, t.b) === pair(from.c.id, to.c.id))
+        !to ||
+        (from.c !== to.c &&
+          (wars.has(from.c.id + ":" + to.c.id) ||
+            wars.has(to.c.id + ":" + from.c.id)))
       )
         continue;
       const advantage = to.appeal - from.appeal - distance;
@@ -271,6 +301,9 @@ export function migrate(w: World) {
     b.census.employed += jobs;
     a.census.migrants -= move;
     b.census.migrants += move;
+    b.census.arrivals = (b.census.arrivals ?? 0) + move;
+    if (from.c !== best.c)
+      b.census.foreignArrivals = (b.census.foreignArrivals ?? 0) + move;
     from.c.migration -= move;
     best.c.migration += move;
   }

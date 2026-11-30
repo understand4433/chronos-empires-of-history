@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { World, Province } from "../game/model.ts";
-import { allPlaces, defs, fmt, lands, relation } from "../game/catalog.ts";
+import {
+  allPlaces,
+  fmt,
+  lands,
+  relation,
+  realmColor,
+} from "../game/catalog.ts";
 import { Icon, Rose, Seal } from "./shared.tsx";
 interface AtlasData {
   paths: Record<string, string>;
@@ -33,7 +39,7 @@ const palettes = [
 ];
 function color(w: World, p: Province, mode: string) {
   const c = w.countries[p.owner];
-  if (mode === modes[0]) return c.insignia?.color || defs[c.id].color;
+  if (mode === modes[0]) return realmColor(c);
   if (mode === modes[3] || mode === modes[4]) {
     let h = 0;
     for (const ch of mode === modes[3] ? p.faith : p.culture)
@@ -462,7 +468,7 @@ export function Atlas({
         }
       >
         <Seal
-          color={c.insignia?.color || defs[loc.owner].color}
+          color={realmColor(c)}
           symbol={c.insignia?.symbol}
           pattern={c.insignia?.pattern}
         />

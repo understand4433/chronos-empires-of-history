@@ -5,6 +5,19 @@ export const defs = Object.fromEntries(list.map((c) => [c.id, c]));
 export const allPlaces = Object.fromEntries(
   list.flatMap((c) => c.provinces.map((p) => [p.id, p])),
 );
+export const originalOwner = Object.fromEntries(
+  list.flatMap((c) => c.provinces.map((p) => [p.id, c.id])),
+);
+export const realmColor = (c: Country) =>
+  c.insignia?.color ?? c.founding?.color ?? defs[c.id]?.color ?? "#a68f63";
+export const realmTitle = (c: Country) =>
+  c.insignia?.title ??
+  defs[c.id]?.title.replace("Игровой ", "") ??
+  (c.form.includes("еспублика") ? "Председатель совета" : "Правитель");
+export const realmShort = (w: World, id: string) =>
+  defs[id]?.name === w.countries[id]?.name
+    ? defs[id]?.short
+    : (w.countries[id]?.name ?? id);
 export const foundingDensity = Object.fromEntries(
   list.flatMap((c) =>
     c.provinces.map((p, i) => [

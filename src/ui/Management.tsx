@@ -10,7 +10,7 @@ import {
   catalog,
   date,
   era,
-  defs,
+  realmShort,
   fmt,
   lands,
   relation,
@@ -814,7 +814,7 @@ export function Management({
                 value={
                   w.countries[q.spouse.country].people[q.spouse.index].name +
                   " · " +
-                  defs[q.spouse.country].short
+                  realmShort(w, q.spouse.country)
                 }
               />
             )}
@@ -928,7 +928,7 @@ export function Management({
               {w.reports
                 .map((r, i) => (
                   <option key={i} value={i}>
-                    {date(r.from)} — {date(r.to)} · {defs[r.actor].short}
+                    {date(r.from)} — {date(r.to)} · {realmShort(w, r.actor)}
                   </option>
                 ))
                 .reverse()}
@@ -953,7 +953,7 @@ export function Management({
           .map((e, i) => (
             <article className="reportline" key={i}>
               <small>
-                {date(e.at)} · {defs[e.actor].short}
+                {date(e.at)} · {realmShort(w, e.actor)}
               </small>
               <p>{e.text}</p>
             </article>

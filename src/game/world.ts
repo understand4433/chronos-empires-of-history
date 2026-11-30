@@ -1,7 +1,16 @@
+import { demographicPhase } from "./demography.ts";
 import { foundingMarket, foundingCensus } from "./market.ts";
 import { options, difficultyNames } from "./model.ts";
 import type { World, Country, Options, Metric, Ledger } from "./model.ts";
-import { scenario, start, lands, clamp, defs, fmt } from "./catalog.ts";
+import {
+  scenario,
+  start,
+  lands,
+  clamp,
+  defs,
+  fmt,
+  originalOwner,
+} from "./catalog.ts";
 export function random(w: World) {
   w.rng = (Math.imul(w.rng, 1664525) + 1013904223) >>> 0;
   return w.rng / 4294967296;
@@ -44,7 +53,8 @@ export function emptyLedger(open: number): Ledger {
 }
 export function merge(to: Ledger, l: Ledger) {
   for (const key of Object.keys(l) as (keyof Ledger)[])
-    if (key !== "open" && key !== "close") to[key] += l[key];
+    if (key !== "open" && key !== "close")
+      to[key] = (to[key] ?? 0) + (l[key] ?? 0);
   to.close = l.close;
 }
 export function settle(w: World, c: Country, l: Ledger) {
@@ -55,10 +65,20 @@ export function settle(w: World, c: Country, l: Ledger) {
   l.loans = Math.max(0, -balance);
   l.close = balance + l.loans;
   c.cash = l.close;
-  c.debt += l.loans - l.repaid;
+  c.debt += l.loans - l.repaid + (l.debtAdjustment ?? 0);
+  c.reserve += l.reserveChange ?? 0;
+  c.market.purse += l.merchantOutlay ?? 0;
   const year = String(Math.floor(w.at / 12)),
     book = w.annual[c.id];
   merge((book[year] ??= emptyLedger(l.open)), l);
+}
+export function realTaxBase(w: World, c: Country) {
+  const productivity = Math.pow(demographicPhase(w.at - 2).yield, 0.55);
+  const conditions =
+    c.demand > 0 ? clamp(c.production / c.demand, 0.65, 1.4) : 1;
+  return (
+    (c.baseRevenue * c.economy * productivity * (0.8 + conditions * 0.2)) / 100
+  );
 }
 export function plan(w: World, c: Country) {
   const ps = lands(w, c.id),
@@ -69,16 +89,15 @@ export function plan(w: World, c: Country) {
       ? Math.max(0.7, Math.min(1.13, c.production / Math.max(1, c.demand)))
       : 1;
   const taxCapacity = 1 / (1 + Math.max(0, ratio - 1) * 0.12);
-  const base = ((c.baseRevenue * ratio * c.economy) / 100) * c.prices;
+  const base = realTaxBase(w, c) * ratio * c.prices;
   const hardship = [0.91, 0.96, 1, 1.07, 1.15][
     difficultyNames.indexOf(w.opts.difficulty)
   ];
   const cost =
     (c.baseCost -
-      (defs[c.id].id === "nov"
-        ? 105
-        : Math.round(c.baseRevenue * 0.16 * 0.05))) *
+      (c.id === "nov" ? 105 : Math.round(c.baseRevenue * 0.16 * 0.05))) *
     ratio *
+    Math.pow(demographicPhase(w.at - 2).yield, 0.55) *
     c.prices *
     hardship;
   const buildings = ps.reduce((s, p) => s + p.buildings.length, 0);
@@ -87,16 +106,16 @@ export function plan(w: World, c: Country) {
   l.customs = Math.round(
     base * 0.23 * (0.5 + c.trade / (2 * (c.id === "nov" ? 84 : 62))),
   );
-  l.customs += Math.round(
-    Object.values(c.market.goods).reduce(
-      (s, g) => s + (g.imports + g.exports) * g.price,
-      0,
-    ) *
-      0.04 *
-      12,
-  );
   l.assets = Math.round(base * 0.12);
-  l.social = Math.round(cost * 0.14);
+  const serviceLoad =
+    ps.reduce(
+      (sum, p) =>
+        sum +
+        Math.max(0, p.urban - 16) * p.pop * 0.0017 +
+        0.5 * Math.max(0, p.census.old - p.pop * 0.085),
+      0,
+    ) / Math.max(1, pop);
+  l.social = Math.round(cost * (0.14 + serviceLoad));
   l.education = Math.round(cost * 0.08 + buildings * 14);
   l.works = Math.round(
     cost * 0.19 +
@@ -108,13 +127,15 @@ export function plan(w: World, c: Country) {
         c.baseCost *
         0.0035,
   );
+  l.warCost =
+    w.wars.filter((a) => a.a === c.id || a.b === c.id).length *
+    Math.round(base * 0.22);
   l.admin =
     Math.round(cost) -
     Math.round(cost * 0.14) -
     Math.round(cost * 0.08) -
     Math.round(cost * 0.19) +
-    w.wars.filter((a) => a.a === c.id || a.b === c.id).length *
-      Math.round(base * 0.22);
+    l.warCost;
   const integration =
     ps.reduce((sum, p) => sum + ((100 - p.integration) / 100) * p.pop, 0) /
     Math.max(pop, 1);
@@ -154,11 +175,13 @@ export function metric(w: World, c: Country): Metric {
     cash: c.cash,
     debt: c.debt,
     economy: c.economy,
-    perCapita:
-      ((c.baseRevenue * 8 * c.economy) / 100 / c.basePop) *
-      (c.demand ? Math.min(1.3, c.production / c.demand) : 1),
+    perCapita: (realTaxBase(w, c) * 8) / c.basePop,
     literacy: mean("school"),
-    life: 20 + mean("health") * 0.5,
+    life:
+      20 +
+      mean("health") * 0.5 +
+      demographicPhase(w.at).life -
+      demographicPhase(start).life,
     stability: c.stability,
     power: c.power,
     science: c.tech.length,
@@ -309,7 +332,7 @@ export function create(input: Options, identifier: string): World {
   checkpoint(w);
   return w;
 }
-function successorName(w: World, id: string) {
+export function successorName(w: World, id: string) {
   const choices = (
     {
       nov: ["Фёдор", "Онисим", "Михаил", "Андрей"],
@@ -363,12 +386,23 @@ export function succession(w: World, c: Country, abdicate = false) {
   if (republican || c.heir === null) {
     c.people.push({
       spouse: null,
-      name: successorName(w, c.id),
+      name: successorName(
+        w,
+        c.founding ? originalOwner[c.founding.province] : c.id,
+      ),
       house: republican
         ? random(w) < 0.55
           ? old.house
-          : "Дом " + successorName(w, c.id)
-        : "Дом " + successorName(w, c.id),
+          : "Дом " +
+            successorName(
+              w,
+              c.founding ? originalOwner[c.founding.province] : c.id,
+            )
+        : "Дом " +
+          successorName(
+            w,
+            c.founding ? originalOwner[c.founding.province] : c.id,
+          ),
       born: w.at - (30 + Math.floor(random(w) * 18)) * 12,
       died: null,
       parent: null,
@@ -450,7 +484,10 @@ export function characters(w: World, c: Country) {
   ) {
     c.people.push({
       spouse: null,
-      name: successorName(w, c.id),
+      name: successorName(
+        w,
+        c.founding ? originalOwner[c.founding.province] : c.id,
+      ),
       house: ruler.house,
       born: w.at,
       died: null,
@@ -491,14 +528,37 @@ export function money(
   w: World,
   c: Country,
   amount: number,
-  kind: "investment" | "other" | "repaid" = "investment",
+  kind: "investment" | "reserve" | "transfer" | "repaid" = "investment",
 ) {
   if (amount > c.cash)
     throw Error(
       "В казне недостаточно средств: требуется " + fmt(amount) + " ₽",
     );
   const l = emptyLedger(c.cash);
-  if (kind === "other") l.other = -amount;
-  else l[kind] = amount;
+  if (kind === "reserve" || kind === "transfer") {
+    l.other = -amount;
+    if (kind === "reserve") l.reserveChange = amount;
+    else l.treasuryTransfer = -amount;
+  } else {
+    l[kind] = amount;
+    if (kind === "investment") l.merchantOutlay = Math.floor(amount * 0.5);
+  }
   settle(w, c, l);
+}
+
+export function shiftBalance(
+  w: World,
+  from: Country,
+  to: Country,
+  debt: number,
+  reserve: number,
+) {
+  const payer = emptyLedger(from.cash),
+    recipient = emptyLedger(to.cash);
+  payer.debtAdjustment = -debt;
+  recipient.debtAdjustment = debt;
+  payer.reserveChange = -reserve;
+  recipient.reserveChange = reserve;
+  settle(w, from, payer);
+  settle(w, to, recipient);
 }

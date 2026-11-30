@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { colors } from "../game/model.ts";
 import type { Country } from "../game/model.ts";
-import { defs } from "../game/catalog.ts";
+import { realmColor, realmTitle } from "../game/catalog.ts";
 import { Seal } from "./shared.tsx";
 import type { Run } from "./shared.tsx";
 type Insignia = NonNullable<Country["insignia"]>;
@@ -17,10 +17,10 @@ const names = {
 export function Heraldry({ country, run }: { country: Country; run: Run }) {
   const [draft, setDraft] = useState<Insignia>(
     country.insignia || {
-      color: colors.find((x) => x === defs[country.id].color) || colors[0],
+      color: colors.find((x) => x === realmColor(country)) || colors[0],
       symbol: "castle",
       pattern: "Одноцветное",
-      title: defs[country.id].title.replace("Игровой ", ""),
+      title: realmTitle(country),
     },
   );
   return (

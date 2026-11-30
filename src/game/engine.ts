@@ -1,3 +1,4 @@
+import { demographicPhase, regionalDemography } from "./demography.ts";
 import { ageAt } from "./turn.ts";
 import {
   supply,
@@ -20,6 +21,7 @@ import {
   defs,
   allPlaces,
   foundingDensity,
+  originalOwner,
   pair,
   start,
 } from "./catalog.ts";
@@ -148,11 +150,23 @@ function monthly(w: World, c: Country, yearPlan: Ledger) {
       Math.floor((yearPlan[k] * m) / 12);
   }
   construction(w, c, l);
+  const annualWarCost = yearPlan.warCost ?? 0;
+  const month = w.at % 12;
+  l.warCost = Math.min(
+    l.admin,
+    Math.floor((annualWarCost * (month + 1)) / 12) -
+      Math.floor((annualWarCost * month) / 12),
+  );
+  l.merchantOutlay = Math.floor(
+    (l.admin + l.social + l.works) * 0.03 + l.investment * 0.5,
+  );
   settle(w, c, l);
   if (c.debt > c.baseRevenue * 2.1 && w.at - c.defaultAt > 60) {
     c.defaultAt = w.at;
     const forgiven = Math.round(c.debt * 0.5);
-    c.debt -= forgiven;
+    const adjustment = emptyLedger(c.cash);
+    adjustment.debtAdjustment = -forgiven;
+    settle(w, c, adjustment);
     c.stability = clamp(c.stability - 15);
     c.economy = Math.max(30, c.economy * 0.93);
     log(
@@ -173,6 +187,7 @@ function monthly(w: World, c: Country, yearPlan: Ledger) {
   const conflict = w.wars.some((t) => t.a === c.id || t.b === c.id),
     season = Math.sin((((w.at % 12) - 5) * Math.PI) / 6),
     noise = random(w) - 0.5;
+  const phase = demographicPhase(w.at);
   let production = 0,
     demand = 0;
   for (const p of ps) {
@@ -204,19 +219,30 @@ function monthly(w: World, c: Country, yearPlan: Ledger) {
       170,
     );
     const medicine = c.tech.includes("electric") ? 1.18 : 1;
+    const region = regionalDemography(phase.year, originalOwner[p.id]);
     const farmland =
-      foundingDensity[p.id] * (1.62 + p.infra / 55 + c.tech.length * 0.145);
+      foundingDensity[p.id] *
+      phase.yield *
+      region.yieldBonus *
+      (1.11 + p.infra / 80 + c.tech.length * 0.043);
     const pressure = p.pop / Math.max(1, farmland);
     const shortage =
       c.market.goods.grain.shortage / Math.max(1, c.market.goods.grain.need);
-    const social = p.urban * 0.00015 + p.school * 0.00009;
+    const social = Math.min(
+      0.003,
+      Math.max(0, p.urban - 15) * 0.00004 +
+        Math.max(0, p.school - 15) * 0.00002,
+    );
+    const ageing =
+      Math.max(0, p.census.old / Math.max(1, p.pop) - 0.18) * 0.008;
     const risk =
+      Math.min(1, 0.7 / phase.yield) *
       p.urban *
       (1 - p.health / 100) *
       (0.4 + shortage + Math.max(0, pressure - 0.75));
     if (
       w.opts.events !== "Отключены" &&
-      risk > 15 &&
+      risk > 3.2 &&
       (p.epidemicUntil ?? 0) + 144 < w.at &&
       (Math.imul(
         w.opts.seed ^
@@ -244,23 +270,40 @@ function monthly(w: World, c: Country, yearPlan: Ledger) {
     const epidemic = (p.epidemicUntil ?? 0) > w.at;
     const births =
       (p.pop *
-        Math.max(0.009, 0.035 - social - Math.max(0, pressure - 0.65) * 0.01)) /
+        Math.max(
+          0.006,
+          phase.births -
+            social -
+            region.birthReduction -
+            Math.max(0, pressure - 0.82) * 0.009,
+        )) /
       12;
     const deaths =
       (p.pop *
-        (0.026 -
-          p.health * 0.00011 +
+        (phase.deaths +
+          ageing -
+          (region.mortalityReduction ?? 0) -
+          (p.health - 25) * 0.000055 +
           (conflict ? 0.007 : 0) +
-          Math.max(0, pressure - 0.68) * 0.024 +
+          Math.max(0, pressure - 0.85) * 0.025 +
           Math.max(0, 55 - p.grain) * 0.00028 +
           shortage * 0.015 +
           (epidemic ? 0.047 / medicine : 0))) /
       12;
     countPeople(p, births, deaths, 0, c.stability);
     const urbanTarget =
-      8 + p.infra * 0.32 + p.school * 0.22 + c.tech.length * 1.3;
+      8 +
+      p.infra * 0.32 +
+      p.school * 0.22 +
+      c.tech.length * 1.3 +
+      Math.log2(phase.yield) * 8;
     p.urban = clamp(p.urban + (urbanTarget - p.urban) * 0.002, 1, 94);
-    production += (p.pop * food * (1 + p.infra / 1000)) / Math.max(1, pressure);
+    production +=
+      (p.pop *
+        food *
+        (1 + p.infra / 1000) *
+        (1 + 0.13 * Math.log2(phase.yield))) /
+      Math.max(1, pressure);
     demand += p.pop * (1 + p.urban / 650);
   }
   supply(c, ps, production, conflict);
@@ -344,7 +387,8 @@ function report(w: World) {
   for (const [year, totals] of Object.entries(w.annual[w.opts.player]))
     if (+year >= firstYear) merge(balance, totals);
   for (const key of Object.keys(book) as (keyof Ledger)[])
-    if (key !== "open" && key !== "close") balance[key] -= book[key];
+    if (key !== "open" && key !== "close")
+      balance[key] = (balance[key] ?? 0) - (book[key] ?? 0);
   balance.close = w.countries[w.opts.player].cash;
   const id = w.opts.player,
     c = w.countries[id],
@@ -563,7 +607,14 @@ function simulate(w: World, steps: number) {
       monthly(w, o, plan(w, o));
     }
     migrate(w);
-    exchange(w);
+    for (const [id, duty] of Object.entries(exchange(w))) {
+      if (duty === 0) continue;
+      const c = w.countries[id],
+        l = emptyLedger(c.cash);
+      l.customs = duty;
+      l.tradeDuty = duty;
+      settle(w, c, l);
+    }
     w.at++;
     conflicts(w);
     if (w.at % 12 === 2) {
@@ -948,7 +999,7 @@ export function validate(raw: unknown): World {
   if (w.at < start || w.at > w.opts.endYear * 12 || !w.countries[w.opts.player])
     throw Error("Нарушена хронология кампании");
   if (
-    Object.keys(w.countries).length !== Object.keys(defs).length ||
+    Object.keys(defs).some((id) => !w.countries[id]) ||
     Object.keys(w.provinces).length !== Object.keys(allPlaces).length
   )
     throw Error("Неполный состав мира");
@@ -962,7 +1013,14 @@ export function validate(raw: unknown): World {
       throw Error("Повреждена провинция");
   for (const [id, c] of Object.entries(w.countries)) {
     if (
-      !defs[id] ||
+      (!defs[id] &&
+        (!c.founding ||
+          !id.startsWith("state-") ||
+          !w.countries[c.founding.parent] ||
+          c.founding.parent === id ||
+          !allPlaces[c.founding.province] ||
+          c.founding.at < start ||
+          c.founding.at > w.at)) ||
       id !== c.id ||
       !c.people[c.ruler] ||
       (c.heir !== null && !c.people[c.heir]) ||
@@ -994,7 +1052,18 @@ export function validate(raw: unknown): World {
     for (const l of Object.values(w.annual[id]))
       if (
         l.close !==
-        l.open + l.income - l.expense + l.loans - l.repaid + l.other
+          l.open + l.income - l.expense + l.loans - l.repaid + l.other ||
+        l.income !== l.tax + l.customs + l.assets ||
+        l.expense !==
+          l.admin +
+            l.social +
+            l.education +
+            l.works +
+            l.interest +
+            l.investment ||
+        (l.tradeDuty ?? 0) > l.customs ||
+        (l.warCost ?? 0) > l.admin ||
+        (l.merchantOutlay ?? 0) > l.expense
       )
         throw Error("Неверный финансовый баланс");
   }

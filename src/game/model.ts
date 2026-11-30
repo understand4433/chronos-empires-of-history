@@ -73,6 +73,8 @@ const census = z.object({
   births: pos.int(),
   deaths: pos.int(),
   migrants: n.int(),
+  arrivals: pos.int().optional(),
+  foreignArrivals: pos.int().optional(),
   employed: pos.int(),
 });
 const province = z.object({
@@ -130,6 +132,14 @@ const insignia = z.object({
 });
 const nation = z.object({
   insignia: insignia.optional(),
+  founding: z
+    .object({
+      province: id,
+      parent: id,
+      at: n.int(),
+      color: z.string().regex(/^#[0-9a-f]{6}$/),
+    })
+    .optional(),
   law: z
     .enum(["Старшинство", "Первородство", "Выборы совета"])
     .default("Первородство"),
@@ -182,6 +192,12 @@ export const ledger = z.object({
   works: pos,
   interest: pos,
   investment: pos,
+  tradeDuty: pos.int().optional(),
+  warCost: pos.int().optional(),
+  reserveChange: n.int().optional(),
+  debtAdjustment: n.int().optional(),
+  treasuryTransfer: n.int().optional(),
+  merchantOutlay: pos.int().optional(),
 });
 const metric = z.object({
   at: n.int(),
@@ -286,12 +302,14 @@ export const schema = z.object({
     }),
   ),
   relations: z.record(
-    z.string().regex(/^[a-z]+:[a-z]+$/),
+    z.string().regex(/^[a-z0-9_-]{1,80}:[a-z0-9_-]{1,80}$/),
     n.min(-100).max(100),
   ),
   lastOffer: n.int().optional(),
   declinedTrade: z.record(id, n.int()).optional(),
-  truces: z.record(z.string().regex(/^[a-z]+:[a-z]+$/), n.int()).optional(),
+  truces: z
+    .record(z.string().regex(/^[a-z0-9_-]{1,80}:[a-z0-9_-]{1,80}$/), n.int())
+    .optional(),
   wars: z.array(
     z.object({ a: id, b: id, start: n.int(), claim: id, score: n }),
   ),

@@ -1,8 +1,9 @@
-import type { World, Country, Command } from "./model.ts";
+import type { World, Country, Command, Province } from "./model.ts";
 import {
   byId,
   catalog,
-  defs,
+  originalOwner,
+  realmColor,
   clamp,
   lands,
   relation,
@@ -11,7 +12,18 @@ import {
   techNames,
   allPlaces,
 } from "./catalog.ts";
-import { money, random, log, succession, plan } from "./world.ts";
+import {
+  money,
+  random,
+  log,
+  succession,
+  plan,
+  shiftBalance,
+  metric,
+  successorName,
+} from "./world.ts";
+import { foundingMarket, goods } from "./market.ts";
+
 export function quoteDecrees(
   w: World,
   c: Country,
@@ -78,12 +90,10 @@ export function enact(
       c.stability = clamp(c.stability - 3 * dir);
     } else if (id === "repay") money(w, c, Math.min(c.debt, 1000), "repaid");
     else if (id === "reserve") {
-      money(w, c, 1000, "other");
-      c.reserve += 1000;
+      money(w, c, 1000, "reserve");
     } else if (id === "release") {
       const take = Math.min(1000, c.reserve);
-      c.reserve -= take;
-      money(w, c, -take, "other");
+      money(w, c, -take, "reserve");
     }
     if (w.opts.player === c.id) w.lastSigned[id] = w.at;
     log(w, c.id, "Подписан указ «" + (customName || d.name) + "».");
@@ -104,6 +114,8 @@ export function transfer(w: World, place: string, to: string) {
   if (restored) {
     recipient.capital = place;
     recipient.stability = 55;
+  }
+  if (restored && recipient.founding?.at !== w.at) {
     log(
       w,
       to,
@@ -147,6 +159,124 @@ export function transfer(w: World, place: string, to: string) {
       [from.id, to],
     );
   }
+}
+const realmCulture = (w: World, c: Country) => w.provinces[c.capital].culture;
+
+function foundState(w: World, from: Country, p: Province) {
+  const baseId = "state-" + p.id + "-" + w.at;
+  let id = baseId,
+    suffix = 2;
+  while (w.countries[id]) id = baseId + "-" + suffix++;
+  const share =
+    p.pop /
+    Math.max(
+      1,
+      lands(w, from.id).reduce((sum, p) => sum + p.pop, 0),
+    );
+  const relativeSize = Math.min(0.9, share);
+  const baseRevenue = Math.max(
+    100,
+    Math.round((from.baseRevenue * p.pop) / from.basePop),
+  );
+  const market = foundingMarket(p.pop, baseRevenue);
+  market.purse = from.market.purse * relativeSize;
+  from.market.purse -= market.purse;
+  for (const key of goods) {
+    market.goods[key].stock = from.market.goods[key].stock * relativeSize;
+    market.goods[key].price = from.market.goods[key].price;
+    from.market.goods[key].stock -= market.goods[key].stock;
+  }
+  const palette = [
+    "#ae9570",
+    "#7f9b91",
+    "#a87c8e",
+    "#8295af",
+    "#b39969",
+    "#9c9c76",
+  ];
+  const parentColor = realmColor(from),
+    n = Object.values(w.countries).filter((c) => c.founding).length;
+  const color =
+    palette.find(
+      (_, i) => i >= n % palette.length && palette[i] !== parentColor,
+    ) ?? palette[0];
+  const republic = p.urban >= 17;
+  const state: Country = {
+    id,
+    name: p.city + (republic ? " · вольный город" : " · княжество"),
+    founding: { province: p.id, parent: from.id, at: w.at, color },
+    form: republic ? "Республика" : "Княжество",
+    law: republic ? "Выборы совета" : "Первородство",
+    capital: p.id,
+    basePop: Math.max(1, p.pop),
+    baseRevenue,
+    baseCost: Math.round(baseRevenue * 0.88),
+    market,
+    cash: 0,
+    reserve: 0,
+    debt: 0,
+    tax: from.tax,
+    economy: from.economy,
+    power: Math.max(15, from.power * Math.sqrt(relativeSize)),
+    stability: 55,
+    trade: from.trade,
+    defence: from.defence * 0.65,
+    authority: 46,
+    prices: from.prices,
+    tech: [...from.tech],
+    knowledge: from.knowledge * 0.4,
+    ruler: 0,
+    people: [
+      {
+        name: successorName(w, originalOwner[p.id]),
+        house: "Дом " + p.city,
+        born: w.at - 35 * 12,
+        died: null,
+        skill: 55,
+        diplomacy: 50,
+        health: 76,
+        spouse: null,
+        parent: null,
+      },
+    ],
+    heir: null,
+    projects: [],
+    defaultAt: w.at,
+    production: 0,
+    demand: 0,
+    migration: 0,
+    reignStarted: w.at,
+  };
+  w.countries[id] = state;
+  w.annual[id] = {};
+  w.history[id] = [];
+  const treasury = Math.floor(from.cash * relativeSize);
+  money(w, from, treasury, "transfer");
+  money(w, state, -treasury, "transfer");
+  shiftBalance(
+    w,
+    from,
+    state,
+    Math.floor(from.debt * relativeSize),
+    Math.floor(from.reserve * relativeSize),
+  );
+  for (const other of Object.values(w.countries)) {
+    if (other === state || !lands(w, other.id).length) continue;
+    w.relations[pair(id, other.id)] =
+      other === from ? -45 : Math.trunc(relation(w, from.id, other.id) / 3);
+  }
+  (w.truces ??= {})[pair(id, from.id)] = w.at + 60;
+  transfer(w, p.id, id);
+  w.history[id].push(metric(w, state));
+  log(
+    w,
+    id,
+    "Основано государство «" +
+      state.name +
+      "». Приняты местные запасы и доля обязательств.",
+    "territory",
+    [id, from.id],
+  );
 }
 export function nearest(w: World, a: string, b: string) {
   let best = { distance: Infinity, place: "" };
@@ -240,12 +370,9 @@ export function diplomacy(
     }
     money(w, c, 2200);
     const treasury = other.cash;
-    money(w, other, treasury, "other");
-    money(w, c, -treasury, "other");
-    c.debt += other.debt;
-    other.debt = 0;
-    c.reserve += other.reserve;
-    other.reserve = 0;
+    money(w, other, treasury, "transfer");
+    money(w, c, -treasury, "transfer");
+    shiftBalance(w, other, c, other.debt, other.reserve);
     c.market.purse += other.market.purse;
     other.market.purse = 0;
     for (const k of ["iron", "timber", "tools", "grain"] as const) {
@@ -523,26 +650,31 @@ export function agent(w: World, c: Country) {
   if (!provinces.length) return;
   const occupation = provinces.find(
     (p) =>
+      p.pop > 0 &&
+      p.id !== c.capital &&
       p.integration < 65 &&
       (c.stability < 46 || c.debt > c.baseRevenue * 1.6) &&
-      defs[c.id].culture !== p.culture,
+      realmCulture(w, c) !== p.culture,
   );
   if (occupation) {
-    const home = Object.values(defs).find((d) =>
-      d.provinces.some((p) => p.id === occupation.id),
+    const home = w.countries[originalOwner[occupation.id]];
+    log(
+      w,
+      c.id,
+      "Восстание в провинции «" +
+        occupation.name +
+        "». Низкая лояльность и кризис власти лишили центр контроля.",
+      "territory",
+      [c.id],
     );
-    if (home && home.id !== c.id && w.opts.player !== home.id) {
-      log(
-        w,
-        c.id,
-        "Восстание в провинции «" +
-          occupation.name +
-          "». Низкая лояльность и кризис власти лишили центр контроля.",
-        "territory",
-        [c.id, home.id],
-      );
+    if (
+      home &&
+      home !== c &&
+      home.id !== w.opts.player &&
+      !lands(w, home.id).length
+    )
       transfer(w, occupation.id, home.id);
-    }
+    else foundState(w, c, occupation);
   }
   if (c.id === w.opts.player || !lands(w, c.id).length) return;
   if (
@@ -631,20 +763,21 @@ export function agent(w: World, c: Country) {
     ({ other, distance, key, bonds, frontier }) => {
       if (w.wars.some((t) => pair(t.a, t.b) === key)) return [];
       const compatible =
-        defs[c.id].culture === defs[other.id].culture ||
+        realmCulture(w, c) === realmCulture(w, other) ||
         c.people[c.ruler].house === other.people[other.ruler].house;
       const r = relation(w, c.id, other.id);
       const treaty = (kind: string) => bonds.some((t) => t.kind === kind);
       const warTarget = w.provinces[frontier.place];
       const claim =
-        defs[c.id].provinces.some((p) => p.id === warTarget.id) ||
+        originalOwner[warTarget.id] === c.id ||
+        c.founding?.province === warTarget.id ||
         warTarget.integration < 70 ||
         c.defence - other.defence >= 9;
       const localRival =
         distance < 4.1 &&
         c.power > other.power * 1.14 &&
         !treaty("Союз") &&
-        defs[c.id].culture !== defs[other.id].culture;
+        realmCulture(w, c) !== realmCulture(w, other);
       const tradeBenefit = Object.values(other.market.goods).reduce(
         (sum, g) => sum + g.shortage / Math.max(1, g.need),
         0,

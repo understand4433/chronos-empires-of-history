@@ -4,7 +4,14 @@ import { eventBrief } from "./game/eventBrief.ts";
 import "./chronicle.css";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { date, defs, fmt, lands, terms } from "./game/catalog.ts";
+import {
+  date,
+  fmt,
+  lands,
+  terms,
+  realmColor,
+  realmTitle,
+} from "./game/catalog.ts";
 import { metric, plan } from "./game/world.ts";
 import { eventChoices } from "./game/politics.ts";
 import { ageAt, turnView } from "./game/turn.ts";
@@ -384,7 +391,7 @@ function App() {
             </div>
             <div className="realm">
               <Seal
-                color={c.insignia?.color || defs[c.id].color}
+                color={realmColor(c)}
                 symbol={c.insignia?.symbol}
                 pattern={c.insignia?.pattern}
               />
@@ -486,7 +493,7 @@ function App() {
                     {c.insignia?.title ||
                       (c.form.includes("еспублика")
                         ? "Посадник"
-                        : defs[c.id].title.replace("Игровой ", ""))}
+                        : realmTitle(c))}
                   </small>
                   <strong>{r.name}</strong>
                   <em>{r.house}</em>
