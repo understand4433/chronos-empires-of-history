@@ -2,6 +2,7 @@ import type { World, Country, Command } from "./model.ts";
 import {
   byId,
   catalog,
+  defs,
   clamp,
   lands,
   relation,
@@ -10,7 +11,7 @@ import {
   techNames,
   allPlaces,
 } from "./catalog.ts";
-import { money, random, log, succession } from "./world.ts";
+import { money, random, log, succession, plan } from "./world.ts";
 export function quoteDecrees(
   w: World,
   c: Country,
@@ -93,9 +94,28 @@ export function transfer(w: World, place: string, to: string) {
     from = w.countries[p.owner];
   if (!w.countries[to] || from.id === to)
     throw Error("Недействительная передача провинции");
+  const recipient = w.countries[to];
+  const restored = !lands(w, to).length;
+  const abandoned = from.projects.filter((t) => t.place === place);
   p.owner = to;
-  p.integration = 25;
+  p.integration = restored ? 85 : 25;
   from.projects = from.projects.filter((t) => t.place !== place);
+  recipient.projects.push(...abandoned.map((t) => ({ ...t, paused: true })));
+  if (restored) {
+    recipient.capital = place;
+    recipient.stability = 55;
+    log(
+      w,
+      to,
+      "Восстановлена независимость державы «" +
+        recipient.name +
+        "». Столица — " +
+        p.city +
+        ".",
+      "territory",
+      [to, from.id],
+    );
+  }
   const remaining = lands(w, from.id);
   if (from.capital === place && remaining.length)
     from.capital = remaining[0].id;
@@ -109,12 +129,23 @@ export function transfer(w: World, place: string, to: string) {
       from.name +
       "» к государству «" +
       w.countries[to].name +
-      "».",
+      "»." +
+      (abandoned.length
+        ? " Приостановленные проекты переданы новому владельцу."
+        : ""),
+    "territory",
+    [from.id, to],
   );
   if (!remaining.length) {
     w.wars = w.wars.filter((a) => a.a !== from.id && a.b !== from.id);
     w.treaties = w.treaties.filter((a) => a.a !== from.id && a.b !== from.id);
-    log(w, from.id, "Держава утратила последнюю провинцию.");
+    log(
+      w,
+      from.id,
+      "Держава утратила последнюю провинцию и прекратила самостоятельное управление.",
+      "territory",
+      [from.id, to],
+    );
   }
 }
 export function nearest(w: World, a: string, b: string) {
@@ -147,6 +178,7 @@ export function diplomacy(
     if (!war) throw Error("Конфликта нет");
     w.wars = w.wars.filter((t) => t !== war);
     w.relations[key] = -12;
+    (w.truces ??= {})[key] = w.at + 60;
     log(
       w,
       c.id,
@@ -156,6 +188,8 @@ export function diplomacy(
   }
   if (war) throw Error("Сначала заключите мир");
   if (action === "Спор о границе") {
+    if ((w.truces?.[key] ?? 0) > w.at)
+      throw Error("Действует пятилетнее перемирие");
     if (w.treaties.some((t) => pair(t.a, t.b) === key && t.kind !== "Торговля"))
       throw Error("Договор исключает территориальный конфликт");
     const claim = nearest(w, c.id, b);
@@ -167,7 +201,13 @@ export function diplomacy(
     log(
       w,
       c.id,
-      "Начался пограничный спор с государством «" + other.name + "».",
+      "Начался пограничный спор с государством «" +
+        other.name +
+        "». Предмет спора — " +
+        w.provinces[claim.place].name +
+        ".",
+      "diplomacy",
+      [c.id, b],
     );
     return;
   }
@@ -219,6 +259,8 @@ export function diplomacy(
       "Завершено добровольное объединение с державой «" +
         other.name +
         "». Приняты её активы и долг.",
+      "territory",
+      [c.id, b],
     );
     return;
   }
@@ -322,10 +364,13 @@ export function diplomacy(
     w,
     c.id,
     "Заключён договор «" + action + "». Партнёр — " + other.name + ".",
+    "diplomacy",
+    [c.id, b],
   );
 }
 export function conflicts(w: World) {
   for (const war of [...w.wars]) {
+    if (!w.wars.includes(war)) continue;
     const a = w.countries[war.a],
       b = w.countries[war.b];
     if (!lands(w, a.id).length || !lands(w, b.id).length) continue;
@@ -371,7 +416,16 @@ export function finishWar(
   }
   w.wars = w.wars.filter((t) => t !== war);
   w.relations[pair(a, b)] = -8;
-  log(w, a, "Завершён конфликт с государством «" + w.countries[b].name + "».");
+  (w.truces ??= {})[pair(a, b)] = w.at + 60;
+  log(
+    w,
+    a,
+    "Завершён конфликт с государством «" +
+      w.countries[b].name +
+      "». Перемирие на пять лет.",
+    "diplomacy",
+    [a, b],
+  );
 }
 export function resolve(w: World, choice: 0 | 1) {
   const e = w.pending;
@@ -413,6 +467,7 @@ export function resolve(w: World, choice: 0 | 1) {
         100,
       );
     }
+    if (choice === 1) (w.declinedTrade ??= {})[other.id] = w.at;
   } else if (e.kind === "peace") {
     const war = w.wars.find((t) => pair(t.a, t.b) === pair(c.id, e.target!));
     if (war) finishWar(w, war, choice === 0);
@@ -442,6 +497,8 @@ export function resolve(w: World, choice: 0 | 1) {
     w,
     c.id,
     "Решение совета: " + e.title + " · " + eventChoices(e.kind)[choice] + ".",
+    e.target ? "diplomacy" : undefined,
+    e.target ? [c.id, e.target] : undefined,
   );
   w.pending = null;
 }
@@ -462,93 +519,226 @@ export function eventChoices(kind: string) {
   )[kind];
 }
 export function agent(w: World, c: Country) {
+  const provinces = lands(w, c.id);
+  if (!provinces.length) return;
+  const occupation = provinces.find(
+    (p) =>
+      p.integration < 65 &&
+      (c.stability < 46 || c.debt > c.baseRevenue * 1.6) &&
+      defs[c.id].culture !== p.culture,
+  );
+  if (occupation) {
+    const home = Object.values(defs).find((d) =>
+      d.provinces.some((p) => p.id === occupation.id),
+    );
+    if (home && home.id !== c.id && w.opts.player !== home.id) {
+      log(
+        w,
+        c.id,
+        "Восстание в провинции «" +
+          occupation.name +
+          "». Низкая лояльность и кризис власти лишили центр контроля.",
+        "territory",
+        [c.id, home.id],
+      );
+      transfer(w, occupation.id, home.id);
+    }
+  }
   if (c.id === w.opts.player || !lands(w, c.id).length) return;
-  if (c.cash < c.baseRevenue * 0.15 && c.tax < 1.3) {
-    c.tax += 0.04;
+  if (
+    c.stability < 40 &&
+    c.authority < 48 &&
+    w.at - (c.crisisAt ?? -10000) > 120
+  ) {
+    c.crisisAt = w.at;
+    const elective = c.law === "Выборы совета";
+    c.form = elective ? "Сословная монархия" : "Республика";
+    c.law = elective ? "Первородство" : "Выборы совета";
+    c.authority = clamp(c.authority + 10);
+    c.stability = clamp(c.stability + 9);
+    log(
+      w,
+      c.id,
+      "Политический кризис изменил государственный строй. Новый порядок — " +
+        c.form +
+        ".",
+      "reform",
+    );
+  }
+  const budget = plan(w, c);
+  const war = w.wars.some((t) => t.a === c.id || t.b === c.id);
+  if (
+    budget.income < budget.expense &&
+    c.cash < budget.expense / 2 &&
+    c.stability > 53 &&
+    !restriction(w, c, "taxup", c.capital)
+  ) {
+    enact(w, c, ["taxup"], c.capital);
+  } else if (
+    c.stability < 52 &&
+    budget.income > budget.expense &&
+    !restriction(w, c, "taxdown", c.capital)
+  ) {
+    enact(w, c, ["taxdown"], c.capital);
+  }
+  if (c.debt > 0 && c.cash > budget.expense && budget.income > budget.expense)
+    enact(w, c, ["repay"], c.capital);
+  if (c.projects.length < 2 && c.cash > budget.expense / 3) {
+    const candidates = lands(w, c.id).flatMap((p) =>
+      catalog
+        .filter(
+          (d) =>
+            d.months &&
+            c.cash - d.cost > budget.expense / 4 &&
+            !restriction(w, c, d.id, p.id),
+        )
+        .map((d) => {
+          const score = techNames[d.id]
+            ? 32 + c.knowledge / 2
+            : d.id === "watch"
+              ? (war ? 65 : 24) + (60 - c.defence) / 3
+              : d.id === "granary"
+                ? 68 - p.grain / 2
+                : d.id === "school" || d.id === "academy"
+                  ? 55 - p.school / 2
+                  : d.id === "clinic" || d.id === "hospital"
+                    ? 53 - p.health / 2
+                    : d.id === "port"
+                      ? 18 + c.trade / 4
+                      : 45 - p.infra / 3;
+          return { id: d.id, place: p.id, score };
+        }),
+    );
+    const best = candidates.sort((a, b) => b.score - a.score)[0];
+    if (best) enact(w, c, [best.id], best.place);
+  }
+  if (war) return;
+  const neighbours = Object.values(w.countries)
+    .filter(
+      (other) =>
+        other !== c &&
+        (other.id !== w.opts.player || w.opts.events !== "Отключены"),
+    )
+    .map((other) => {
+      const frontier = nearest(w, c.id, other.id);
+      const distance = frontier.distance;
+      const key = pair(c.id, other.id);
+      const bonds = w.treaties.filter((t) => pair(t.a, t.b) === key);
+      return { other, distance, key, bonds, frontier };
+    })
+    .filter((n) => n.distance < 7);
+  const candidates = neighbours.flatMap(
+    ({ other, distance, key, bonds, frontier }) => {
+      if (w.wars.some((t) => pair(t.a, t.b) === key)) return [];
+      const compatible =
+        defs[c.id].culture === defs[other.id].culture ||
+        c.people[c.ruler].house === other.people[other.ruler].house;
+      const r = relation(w, c.id, other.id);
+      const treaty = (kind: string) => bonds.some((t) => t.kind === kind);
+      const warTarget = w.provinces[frontier.place];
+      const claim =
+        defs[c.id].provinces.some((p) => p.id === warTarget.id) ||
+        warTarget.integration < 70 ||
+        c.defence - other.defence >= 9;
+      const localRival =
+        distance < 4.1 &&
+        c.power > other.power * 1.14 &&
+        !treaty("Союз") &&
+        defs[c.id].culture !== defs[other.id].culture;
+      const tradeBenefit = Object.values(other.market.goods).reduce(
+        (sum, g) => sum + g.shortage / Math.max(1, g.need),
+        0,
+      );
+      type Action = Extract<Command, { type: "diplomacy" }>["action"];
+      const proposal = (action: Action, utility: number) => [
+        { other, action, score: utility - distance * 2 },
+      ];
+      const player = other.id === w.opts.player;
+      const hasMatureUnion = bonds.some(
+        (t) =>
+          (t.kind === "Конфедерация" || t.kind === "Династическая уния") &&
+          w.at - t.at >= 144,
+      );
+      if (
+        !player &&
+        hasMatureUnion &&
+        r >= 78 &&
+        c.power >= other.power * 1.2 &&
+        c.cash > budget.expense / 2 + 2200 &&
+        (compatible || other.stability < 48)
+      )
+        return proposal("Добровольное объединение", 50);
+      const hasPoliticalTreaty = bonds.some((t) => t.kind !== "Торговля");
+      const dispute =
+        (claim || localRival) && (r < -10 || (localRival && r <= 0));
+      if (
+        dispute &&
+        distance < 5 &&
+        c.stability >= 53 &&
+        c.cash > budget.expense * 0.45 + 600 &&
+        c.power > other.power * 1.1 &&
+        !hasPoliticalTreaty &&
+        (w.truces?.[key] ?? 0) <= w.at &&
+        (!player || (r < -28 && !w.pending))
+      )
+        return proposal("Спор о границе", 42);
+      if (player) {
+        if (
+          !w.pending &&
+          r >= 0 &&
+          !treaty("Торговля") &&
+          w.at - (w.lastOffer ?? 0) >= 60 &&
+          w.at - (w.declinedTrade?.[c.id] ?? 0) >= 144
+        )
+          return proposal("Торговля", 24 + tradeBenefit * 3);
+        return [];
+      }
+      if (r >= 57 && treaty("Союз") && !treaty("Конфедерация"))
+        return proposal("Конфедерация", 30);
+      if (
+        r >= 30 &&
+        !treaty("Союз") &&
+        (c.power < other.power || c.stability < 60)
+      )
+        return proposal("Союз", 30);
+      if (r >= -2 && !treaty("Торговля"))
+        return proposal("Торговля", 24 + tradeBenefit * 3);
+      if (r >= 0 && r < 74 && c.cash > budget.expense * 0.7 + 300)
+        return proposal("Посольство", 8);
+      return [];
+    },
+  );
+  const aim = candidates.sort((a, b) => b.score - a.score)[0];
+  if (!aim) return;
+  const { other, action } = aim;
+  if (other.id === w.opts.player && action === "Торговля") {
+    w.lastOffer = w.at;
+    w.pending = {
+      kind: "offer",
+      title: "Предложение торгового договора",
+      body:
+        c.name + " предлагает открыть рынки и обмениваться излишками товаров.",
+      target: c.id,
+    };
+    log(
+      w,
+      other.id,
+      "Прибыли торговые послы. " + c.name + " предлагает договор.",
+      "diplomacy",
+      [c.id, other.id],
+    );
     return;
   }
-  if (c.projects.length === 0 && c.cash > c.baseCost * 0.55) {
-    const ps = lands(w, c.id),
-      p = ps[Math.floor(random(w) * ps.length)];
-    const choices = catalog.filter(
-      (d) =>
-        d.months && c.cash > d.cost * 0.7 && !restriction(w, c, d.id, p.id),
-    );
-    if (choices.length)
-      enact(w, c, [choices[Math.floor(random(w) * choices.length)].id], p.id);
-  }
-  const others = Object.values(w.countries).filter(
-    (o) => o !== c && lands(w, o.id).length,
-  );
-  if (!others.length) return;
-  const o = others[Math.floor(random(w) * others.length)],
-    key = pair(o.id, c.id);
-  w.relations[key] = clamp(
-    (w.relations[key] ?? 0) + Math.round((random(w) - 0.44) * 12),
-    -100,
-    100,
-  );
-  if (
-    random(w) < 0.16 &&
-    !w.treaties.some((t) => pair(t.a, t.b) === key) &&
-    !w.wars.some((t) => pair(t.a, t.b) === key)
-  ) {
-    if (o.id === w.opts.player) {
-      if (
-        !w.pending &&
-        relation(w, o.id, c.id) < -8 &&
-        c.defence > o.defence &&
-        c.cash > 1000 &&
-        nearest(w, c.id, o.id).distance < 5
-      ) {
-        diplomacy(w, c, {
-          type: "diplomacy",
-          target: o.id,
-          action: "Спор о границе",
-        });
-        w.pending = {
-          kind: "border",
-          title: "Пограничный спор",
-          body:
-            c.name +
-            " оспаривает принадлежность пограничной земли. Совет решает, принять ли немедленное перемирие.",
-          target: c.id,
-        };
-        return;
-      }
-      if (
-        !w.pending &&
-        w.opts.events !== "Отключены" &&
-        relation(w, o.id, c.id) >= 0
-      ) {
-        w.pending = {
-          kind: "offer",
-          title: "Предложение торгового договора",
-          body:
-            c.name +
-            " предлагает открыть рынки и обмениваться излишками товаров.",
-          target: c.id,
-        };
-        log(
-          w,
-          o.id,
-          "Прибыли торговые послы. " + c.name + " предлагает договор.",
-        );
-      }
-      return;
-    }
-    if (relation(w, o.id, c.id) > -5)
-      diplomacy(w, c, { type: "diplomacy", target: o.id, action: "Торговля" });
-    else if (
-      c.defence > o.defence &&
-      nearest(w, c.id, o.id).distance < 5 &&
-      c.cash > 1000
-    )
-      diplomacy(w, c, {
-        type: "diplomacy",
-        target: o.id,
-        action: "Спор о границе",
-      });
+  diplomacy(w, c, { type: "diplomacy", target: other.id, action });
+  if (other.id === w.opts.player && action === "Спор о границе") {
+    w.pending = {
+      kind: "border",
+      title: "Пограничный спор",
+      body:
+        c.name +
+        " оспаривает пограничную землю. Совет решает, заключить ли перемирие.",
+      target: c.id,
+    };
   }
 }
 export function heir(w: World, c: Country, action: string) {

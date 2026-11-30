@@ -5,6 +5,15 @@ export const defs = Object.fromEntries(list.map((c) => [c.id, c]));
 export const allPlaces = Object.fromEntries(
   list.flatMap((c) => c.provinces.map((p) => [p.id, p])),
 );
+export const foundingDensity = Object.fromEntries(
+  list.flatMap((c) =>
+    c.provinces.map((p, i) => [
+      p.id,
+      (c.pop * (c.provinces.length - i) * 2) /
+        (c.provinces.length * (c.provinces.length + 1)),
+    ]),
+  ),
+);
 export const start = 1400 * 12 + 2;
 export const date = (at: number) =>
   [

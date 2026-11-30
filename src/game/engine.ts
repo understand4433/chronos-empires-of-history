@@ -1,5 +1,7 @@
+import { ageAt } from "./turn.ts";
 import {
   supply,
+  migrate,
   exchange,
   countPeople,
   materials,
@@ -17,6 +19,7 @@ import {
   fmt,
   defs,
   allPlaces,
+  foundingDensity,
   pair,
   start,
 } from "./catalog.ts";
@@ -116,7 +119,12 @@ function construction(w: World, c: Country, l: Ledger) {
         p.infra +
           Math.min(12, Math.round((t.cost / byId[t.kind].cost - 1) * 8)),
       );
-    log(w, c.id, "Завершено: " + t.name + " · " + p.city + ".");
+    log(
+      w,
+      c.id,
+      "Завершено: " + t.name + " · " + p.city + ".",
+      techNames[t.kind] ? "science" : undefined,
+    );
   }
   c.projects = c.projects.filter((t) => t.done < t.months);
 }
@@ -151,6 +159,7 @@ function monthly(w: World, c: Country, yearPlan: Ledger) {
       w,
       c.id,
       "Банкротство. Кредиторы списали " + fmt(forgiven) + " ₽ основного долга.",
+      "economy",
     );
     if (c.id === w.opts.player && !w.pending)
       w.pending = {
@@ -159,15 +168,16 @@ function monthly(w: World, c: Country, yearPlan: Ledger) {
         body: "Часть долга списана. Кредиторы требуют план восстановления бюджета.",
       };
   }
+  const governingAge = ageAt(w, c.people[c.ruler]);
+  const regency = governingAge < 16 && c.law !== "Выборы совета";
   const conflict = w.wars.some((t) => t.a === c.id || t.b === c.id),
     season = Math.sin((((w.at % 12) - 5) * Math.PI) / 6),
     noise = random(w) - 0.5;
   let production = 0,
-    demand = 0,
-    migrants = 0;
+    demand = 0;
   for (const p of ps) {
     p.integration = clamp(
-      p.integration + 0.24 + c.people[c.ruler].skill * 0.0015,
+      p.integration + 0.24 + (regency ? 40 : c.people[c.ruler].skill) * 0.0015,
     );
     const schools =
       p.buildings.includes("school") || p.buildings.includes("academy");
@@ -193,27 +203,69 @@ function monthly(w: World, c: Country, yearPlan: Ledger) {
       0,
       170,
     );
-    const births = (p.pop * (0.032 + p.health * 0.000035)) / 12,
-      deaths =
-        (p.pop *
-          (0.0315 -
-            p.health * 0.00013 +
-            (conflict ? 0.007 : 0) +
-            Math.max(0, 45 - p.grain) * 0.00025 +
-            (0.007 * c.market.goods.grain.shortage) /
-              Math.max(1, c.market.goods.grain.need))) /
-        12;
-    const migration = Math.round(p.pop * (c.stability - 64) * 0.0000015);
-    migrants += migration;
-    countPeople(p, births, deaths, migration, c.stability);
-    p.urban = clamp(p.urban + (p.infra / 1000 - p.urban / 650) * 0.15, 1, 94);
-    production += p.pop * food * (1 + p.infra / 1000);
+    const medicine = c.tech.includes("electric") ? 1.18 : 1;
+    const farmland =
+      foundingDensity[p.id] * (1.62 + p.infra / 55 + c.tech.length * 0.145);
+    const pressure = p.pop / Math.max(1, farmland);
+    const shortage =
+      c.market.goods.grain.shortage / Math.max(1, c.market.goods.grain.need);
+    const social = p.urban * 0.00015 + p.school * 0.00009;
+    const risk =
+      p.urban *
+      (1 - p.health / 100) *
+      (0.4 + shortage + Math.max(0, pressure - 0.75));
+    if (
+      w.opts.events !== "Отключены" &&
+      risk > 15 &&
+      (p.epidemicUntil ?? 0) + 144 < w.at &&
+      (Math.imul(
+        w.opts.seed ^
+          w.at ^
+          [...p.id].reduce(
+            (seed, ch) => Math.imul(seed, 31) + ch.charCodeAt(0),
+            0,
+          ),
+        2654435761,
+      ) >>>
+        0) %
+        8191 <
+        risk
+    ) {
+      p.epidemicUntil = w.at + 8;
+      log(
+        w,
+        c.id,
+        "Эпидемия в провинции «" +
+          p.name +
+          "». Волна инфекции увеличивает смертность в ближайшие восемь месяцев.",
+        "population",
+      );
+    }
+    const epidemic = (p.epidemicUntil ?? 0) > w.at;
+    const births =
+      (p.pop *
+        Math.max(0.009, 0.035 - social - Math.max(0, pressure - 0.65) * 0.01)) /
+      12;
+    const deaths =
+      (p.pop *
+        (0.026 -
+          p.health * 0.00011 +
+          (conflict ? 0.007 : 0) +
+          Math.max(0, pressure - 0.68) * 0.024 +
+          Math.max(0, 55 - p.grain) * 0.00028 +
+          shortage * 0.015 +
+          (epidemic ? 0.047 / medicine : 0))) /
+      12;
+    countPeople(p, births, deaths, 0, c.stability);
+    const urbanTarget =
+      8 + p.infra * 0.32 + p.school * 0.22 + c.tech.length * 1.3;
+    p.urban = clamp(p.urban + (urbanTarget - p.urban) * 0.002, 1, 94);
+    production += (p.pop * food * (1 + p.infra / 1000)) / Math.max(1, pressure);
     demand += p.pop * (1 + p.urban / 650);
   }
   supply(c, ps, production, conflict);
   c.production = production;
   c.demand = demand;
-  c.migration = migrants;
   c.prices = clamp(
     c.prices *
       (1 +
@@ -245,6 +297,7 @@ function monthly(w: World, c: Country, yearPlan: Ledger) {
       (68 -
         (c.tax - 1) * 45 -
         (conflict ? 17 : 0) -
+        (regency ? 8 : 0) -
         Math.max(0, c.debt / c.baseRevenue - 1) * 10 -
         c.stability) *
         0.012 +
@@ -273,7 +326,13 @@ function baseline(w: World) {
   const c = w.countries[w.opts.player];
   const opening = metric(w, c);
   const book = w.annual[c.id][Math.floor(w.at / 12)] || emptyLedger(c.cash);
-  return { opening, book: { ...book }, logStart: w.journal.length };
+  const ruler = c.people[c.ruler];
+  return {
+    opening,
+    book: { ...book },
+    logStart: w.journal.length,
+    ruler: [ruler.name, ageAt(w, ruler)] as [string, number],
+  };
 }
 function report(w: World) {
   const t = w.turn;
@@ -291,7 +350,9 @@ function report(w: World) {
     c = w.countries[id],
     m = metric(w, c),
     ps = lands(w, id);
-  const entries = w.journal.slice(logStart).filter((e) => e.actor === id);
+  const entries = w.journal
+    .slice(logStart)
+    .filter((e) => e.actor === id || e.participants?.includes(id));
   const list = (arr: string[]) =>
     arr.slice(-8).join(" • ").slice(0, 3100) || "За период записей нет.";
   const successions = entries.filter((e) =>
@@ -336,7 +397,8 @@ function report(w: World) {
     [
       "Исполнение указов",
       list(
-        w.journal.slice(w.reports.at(-1)?.lastEntry ?? 0)
+        w.journal
+          .slice(w.reports.at(-1)?.lastEntry ?? 0)
           .filter(
             (e) =>
               e.actor === id && e.at >= from && e.text.startsWith("Подписан"),
@@ -480,6 +542,11 @@ function report(w: World) {
     lines,
     balance,
     opening,
+    rulers: t.baseline.ruler && [
+      ...t.baseline.ruler,
+      c.people[c.ruler].name,
+      ageAt(w, c.people[c.ruler]),
+    ],
     closing: m,
     firstEntry: logStart,
     lastEntry: w.journal.length,
@@ -495,6 +562,7 @@ function simulate(w: World, steps: number) {
       if (!lands(w, o.id).length) continue;
       monthly(w, o, plan(w, o));
     }
+    migrate(w);
     exchange(w);
     w.at++;
     conflicts(w);
@@ -557,13 +625,14 @@ function advanceSegment(w: World, step: number) {
   w.remaining = t.target - w.at;
   t.reason = null;
   t.status = "running";
-  if (w.pending) {
-    t.status = "paused";
-    t.reason = "event";
-  } else if (!lands(w, w.opts.player).length) {
+  if (!lands(w, w.opts.player).length) {
+    w.pending = null;
     t.status = "cancelled";
     t.reason = "land";
     w.remaining = 0;
+  } else if (w.pending) {
+    t.status = "paused";
+    t.reason = "event";
   } else if (!w.remaining) {
     t.status = "completed";
     t.reason = w.at >= w.opts.endYear * 12 ? "limit" : "completed";
@@ -801,6 +870,8 @@ export function apply(w: World, input: Command) {
       w.remaining = 0;
       w.turn = null;
       w.lastSigned = {};
+      delete w.lastOffer;
+      delete w.declinedTrade;
       log(w, cmd.target, "Игрок принял управление державой.");
       break;
     case "extend":
@@ -927,6 +998,12 @@ export function validate(raw: unknown): World {
       )
         throw Error("Неверный финансовый баланс");
   }
+  for (const entry of w.journal)
+    if (
+      !w.countries[entry.actor] ||
+      entry.participants?.some((id) => !w.countries[id])
+    )
+      throw Error("Неизвестный участник летописи");
   for (const t of [...w.treaties, ...w.wars])
     if (!w.countries[t.a] || !w.countries[t.b] || t.a === t.b)
       throw Error("Неизвестный участник договора");

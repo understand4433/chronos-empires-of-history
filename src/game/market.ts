@@ -1,5 +1,5 @@
 import type { Country, Province, World } from "./model.ts";
-import { clamp, lands } from "./catalog.ts";
+import { allPlaces, clamp, lands, pair } from "./catalog.ts";
 
 export const goods = ["grain", "timber", "iron", "tools"] as const;
 export type Good = (typeof goods)[number];
@@ -53,7 +53,7 @@ export function countPeople(
     previous = p.pop,
     working = previous - a.young - a.old;
   const born = Math.max(0, Math.round(births)),
-    dead = Math.min(previous - 1, Math.max(0, Math.round(deaths)));
+    dead = Math.min(previous, Math.max(0, Math.round(deaths)));
   p.pop = Math.max(1, previous + born - dead + migration);
   const adults = Math.round(a.young / 192),
     elderly = Math.round(working / 576);
@@ -210,4 +210,68 @@ export function materials(
       c.market.goods.iron.stock >= iron &&
       p.census.employed >= Math.ceil(monthlyCost / 3),
   };
+}
+
+export function migrate(w: World) {
+  const destinations = Object.values(w.provinces).filter((p) => p.pop > 0);
+  for (const c of Object.values(w.countries)) c.migration = 0;
+  for (const p of destinations) p.census.migrants = 0;
+  const destinationsByProvince = destinations.map((p) => {
+    const c = w.countries[p.owner];
+    return {
+      p,
+      c,
+      appeal:
+        c.stability * 0.4 +
+        p.infra * 0.22 +
+        p.health * 0.16 +
+        Math.min(80, p.grain) * 0.22 -
+        (w.wars.some((t) => [t.a, t.b].includes(c.id)) ? 13 : 0),
+    };
+  });
+  for (const from of destinationsByProvince) {
+    let best: typeof from | undefined;
+    let gain = 9;
+    for (const to of destinationsByProvince) {
+      if (from === to) continue;
+      const x = allPlaces[from.p.id],
+        y = allPlaces[to.p.id];
+      const distance = Math.hypot((x.lon - y.lon) * 0.6, x.lat - y.lat);
+      if (distance > 7) continue;
+      if (
+        from.c !== to.c &&
+        w.wars.some((t) => pair(t.a, t.b) === pair(from.c.id, to.c.id))
+      )
+        continue;
+      const advantage = to.appeal - from.appeal - distance;
+      if (advantage > gain) {
+        gain = advantage;
+        best = to;
+      }
+    }
+    if (!best) continue;
+    const a = from.p,
+      b = best.p;
+    const move = Math.min(
+      a.pop - a.census.young - a.census.old,
+      a.pop - 1,
+      Math.floor(a.pop * gain * 0.000018),
+    );
+    if (move <= 0) continue;
+    const jobs = Math.min(
+      move,
+      Math.floor(
+        (move * a.census.employed) /
+          Math.max(1, a.pop - a.census.young - a.census.old),
+      ),
+    );
+    a.pop -= move;
+    b.pop += move;
+    a.census.employed -= jobs;
+    b.census.employed += jobs;
+    a.census.migrants -= move;
+    b.census.migrants += move;
+    from.c.migration -= move;
+    best.c.migration += move;
+  }
 }

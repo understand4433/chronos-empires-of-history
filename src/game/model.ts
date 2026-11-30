@@ -93,6 +93,7 @@ const province = z.object({
   culture: word,
   faith: word,
   buildings: z.array(id),
+  epidemicUntil: n.int().optional(),
 });
 export const colors = [
   "#a75c49",
@@ -161,6 +162,8 @@ const nation = z.object({
   production: pos,
   demand: pos,
   migration: n.int(),
+  reignStarted: n.int().optional(),
+  crisisAt: n.int().optional(),
 });
 export const ledger = z.object({
   open: n,
@@ -201,6 +204,7 @@ const report = z.object({
   lines: z.array(z.tuple([word, z.string().max(3200)])),
   balance: ledger,
   opening: metric.optional(),
+  rulers: z.tuple([word, pos.int(), word, pos.int()]).optional(),
   closing: metric.optional(),
   firstEntry: pos.int().optional(),
   lastEntry: pos.int().optional(),
@@ -227,7 +231,12 @@ export const turnState = z.object({
   reason: z.enum(turnReasons).nullable(),
   auto: z.boolean().default(false),
   baseline: z
-    .object({ opening: metric, book: ledger, logStart: pos.int() })
+    .object({
+      opening: metric,
+      book: ledger,
+      logStart: pos.int(),
+      ruler: z.tuple([word, pos.int()]).optional(),
+    })
     .optional(),
 });
 export const schema = z.object({
@@ -240,7 +249,23 @@ export const schema = z.object({
   countries: z.record(id, nation),
   provinces: z.record(id, province),
   journal: z.array(
-    z.object({ at: n.int(), actor: id, text: z.string().max(700) }),
+    z.object({
+      at: n.int(),
+      actor: id,
+      text: z.string().max(700),
+      participants: z.array(id).optional(),
+      category: z
+        .enum([
+          "dynasty",
+          "territory",
+          "diplomacy",
+          "economy",
+          "reform",
+          "science",
+          "population",
+        ])
+        .optional(),
+    }),
   ),
   reports: z.array(report),
   history: z.record(id, z.array(metric)),
@@ -264,6 +289,9 @@ export const schema = z.object({
     z.string().regex(/^[a-z]+:[a-z]+$/),
     n.min(-100).max(100),
   ),
+  lastOffer: n.int().optional(),
+  declinedTrade: z.record(id, n.int()).optional(),
+  truces: z.record(z.string().regex(/^[a-z]+:[a-z]+$/), n.int()).optional(),
   wars: z.array(
     z.object({ a: id, b: id, start: n.int(), claim: id, score: n }),
   ),

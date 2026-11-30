@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { World, Province } from "../game/model.ts";
-import { allPlaces, defs, fmt, relation } from "../game/catalog.ts";
+import { allPlaces, defs, fmt, lands, relation } from "../game/catalog.ts";
 import { Icon, Rose, Seal } from "./shared.tsx";
 interface AtlasData {
   paths: Record<string, string>;
@@ -64,21 +64,6 @@ function color(w: World, p: Province, mode: string) {
     "%)"
   );
 }
-const realmLabels: Record<string, [number, number]> = {
-  nov: [39.8, 62.1],
-  hor: [47.8, 52.1],
-  mos: [39.4, 56.65],
-  lit: [26.6, 52.3],
-  pol: [18.8, 51.7],
-  swe: [15.4, 61.5],
-  nor: [8.9, 62.2],
-  den: [9.4, 56.7],
-  hre: [10, 50.1],
-  eng: [-1.6, 52.5],
-  fra: [2.25, 46.5],
-  liv: [25.7, 58.45],
-  ott: [32.4, 40.1],
-};
 const mountainBands = [
   [6, 45.8, 16, 47.1],
   [18, 49.1, 26, 46.5],
@@ -272,6 +257,7 @@ export function Atlas({
             <path
               key={id}
               data-province={id}
+              data-owner={w.provinces[id].owner}
               className="territory"
               fillRule="evenodd"
               d={d}
@@ -351,26 +337,36 @@ export function Atlas({
           </g>
           {labels && mode === modes[0] && (
             <g className="country-label" pointerEvents="none">
-              {Object.entries(realmLabels).map(
-                ([id, [x, y]]) =>
-                  w.provinces[defs[id].provinces[0].id].owner === id && (
-                    <text
-                      key={id}
-                      x={px(x)}
-                      y={py(y)}
-                      textAnchor="middle"
-                      transform={"rotate(-6 " + px(x) + " " + py(y) + ")"}
-                    >
-                      {id === "nov"
-                        ? "НОВГОРОДСКАЯ ЗЕМЛЯ"
-                        : id === "mos"
-                          ? "МОСКОВИЯ"
-                          : id === "hor"
-                            ? "ЗОЛОТАЯ ОРДА"
-                            : defs[id].short.toLocaleUpperCase("ru")}
-                    </text>
-                  ),
-              )}
+              {Object.values(w.countries).map((c) => {
+                const provinces = lands(w, c.id);
+                if (!provinces.length) return null;
+                const area = provinces.reduce((sum, p) => sum + p.area, 0);
+                const x = px(
+                  provinces.reduce(
+                    (sum, p) => sum + allPlaces[p.id].lon * p.area,
+                    0,
+                  ) / area,
+                );
+                const y =
+                  py(
+                    provinces.reduce(
+                      (sum, p) => sum + allPlaces[p.id].lat * p.area,
+                      0,
+                    ) / area,
+                  ) - 12;
+                return (
+                  <text
+                    key={c.id}
+                    data-country={c.id}
+                    x={x}
+                    y={y}
+                    textAnchor="middle"
+                    transform={"rotate(-6 " + x + " " + y + ")"}
+                  >
+                    {c.name.toLocaleUpperCase("ru")}
+                  </text>
+                );
+              })}
             </g>
           )}
           {labels &&

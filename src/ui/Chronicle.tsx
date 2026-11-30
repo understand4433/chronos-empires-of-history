@@ -16,8 +16,8 @@ function Timeline({
     [limit, setLimit] = useState(12);
   const filtered = entries.filter((e) =>
     tab === "Мир"
-      ? e.actor !== actor
-      : e.actor === actor &&
+      ? e.actor !== actor && !e.participants?.includes(actor)
+      : (e.actor === actor || !!e.participants?.includes(actor)) &&
         (tab === "Проекты"
           ? e.text.startsWith("Завершено")
           : tab === "Династия"
@@ -50,7 +50,10 @@ function Timeline({
           .map((e, i) => (
             <li key={i}>
               <small>
-                {date(e.at)} · {defs[e.actor]?.short}
+                {date(e.at)} ·{" "}
+                {(e.participants ?? [e.actor])
+                  .map((id) => defs[id]?.short)
+                  .join(" · ")}
               </small>
               <p>{e.text}</p>
             </li>
@@ -152,6 +155,12 @@ export function Report({
         <h3>
           {date(r.from)} — {date(r.to)}
         </h3>
+        {r.rulers && (
+          <p>
+            {r.rulers[0]} · {r.rulers[1]} лет → {r.rulers[2]} · {r.rulers[3]}{" "}
+            лет
+          </p>
+        )}
         {r.target !== undefined && r.target !== r.to && (
           <p>Первоначальная цель · {date(r.target)}</p>
         )}

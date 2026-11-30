@@ -6,6 +6,9 @@ import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { chromium } from "playwright-core";
+import { Store } from "../server/store.mjs";
+import { basic } from "../src/game/world.ts";
+import { apply } from "../src/game/engine.ts";
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "chronos-period-")),
   shots = path.resolve(".verification", "period");
 fs.mkdirSync(shots, { recursive: true });
@@ -42,10 +45,18 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const button = (name) => page.getByRole("button", { name, exact: true });
-  async function narrowDialog(){
-    await page.setViewportSize({width:390,height:844});
-    assert.ok(await page.locator("dialog[open]").evaluate(d=>d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().width<=innerWidth));
-    await page.setViewportSize({width:1600,height:900});
+  async function narrowDialog() {
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(
+      await page
+        .locator("dialog[open]")
+        .evaluate(
+          (d) =>
+            d.scrollWidth <= d.clientWidth + 1 &&
+            d.getBoundingClientRect().width <= innerWidth,
+        ),
+    );
+    await page.setViewportSize({ width: 1600, height: 900 });
   }
   await page.goto(await start());
   await button("Новая кампания").click();
@@ -76,7 +87,7 @@ try {
   await page.locator(".next").click();
   await page.locator("dialog .folio progress").waitFor();
   await button("Мир").click();
-  await page.locator(".annals li").first().waitFor();
+  await page.locator(".annals").waitFor();
   await page.screenshot({ path: path.join(shots, "simulation.png") });
   await button("Приостановить").click();
   await page.locator(".next").click();
@@ -106,9 +117,53 @@ try {
     .locator(".proj-mini")
     .filter({ hasText: "Учредить городскую школу" })
     .waitFor();
+  await stop();
+  const db = new Store(path.join(folder, "chronos.sqlite"));
+  let campaign;
+  try {
+    campaign = db.newCampaign({ ...basic, events: "Отключены" });
+    apply(campaign, {
+      type: "diplomacy",
+      target: "mos",
+      action: "Спор о границе",
+    });
+    const war = campaign.wars[0];
+    war.score = 100;
+    campaign.pending = {
+      kind: "peace",
+      title: "Условия мира",
+      body: "Согласуйте территориальные условия.",
+      target: "mos",
+    };
+    db.put(campaign, "auto");
+  } finally {
+    db.close();
+  }
+  await page.goto(await start());
+  await button("Продолжить игру").click();
+  const region = page.locator(
+    "path[data-province=" + campaign.wars[0].claim + "]",
+  );
+  await region.waitFor({ state: "attached" });
+  const before = await region.getAttribute("fill");
+  assert.equal(await region.getAttribute("data-owner"), "mos");
+  await button("Созвать совет").click();
+  await page.locator(".event-folio > .actions button").first().click();
+  const conquered = page.locator(
+    "path[data-province=" + campaign.wars[0].claim + "][data-owner=nov]",
+  );
+  await conquered.waitFor({ state: "attached" });
+  const after = await region.getAttribute("fill");
+  assert.notEqual(before, after);
+  await page.screenshot({ path: path.join(shots, "political-change.png") });
+  await stop();
+  await page.goto(await start());
+  await button("Продолжить игру").click();
+  await conquered.waitFor({ state: "attached" });
+  assert.equal(await region.getAttribute("fill"), after);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS · seed 515, целевая дата, перезапуск на событии, явное решение, продолжение, повторная остановка, досрочное завершение.",
+    "PASS · seed 515, целевая дата, перезапуск на событии, явное решение, продолжение, повторная остановка, досрочное завершение, новый цвет и владелец после мира и перезапуска.",
   );
 } finally {
   if (browser) await browser.close();

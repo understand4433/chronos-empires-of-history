@@ -6,8 +6,21 @@ export function random(w: World) {
   w.rng = (Math.imul(w.rng, 1664525) + 1013904223) >>> 0;
   return w.rng / 4294967296;
 }
-export function log(w: World, actor: string, text: string) {
-  w.journal.push({ actor, text, at: w.at });
+type Entry = World["journal"][number];
+export function log(
+  w: World,
+  actor: string,
+  text: string,
+  category?: Entry["category"],
+  participants?: string[],
+) {
+  w.journal.push({
+    actor,
+    text,
+    at: w.at,
+    ...(category && { category }),
+    ...(participants && { participants }),
+  });
 }
 export function emptyLedger(open: number): Ledger {
   return {
@@ -51,9 +64,11 @@ export function plan(w: World, c: Country) {
   const ps = lands(w, c.id),
     pop = ps.reduce((t, p) => t + p.pop, 0),
     ratio = pop / c.basePop;
-  const treaties = w.treaties.filter(
-    (t) => t.kind === "Торговля" && (t.a === c.id || t.b === c.id),
-  ).length;
+  const livingStandard =
+    c.production > 0
+      ? Math.max(0.7, Math.min(1.13, c.production / Math.max(1, c.demand)))
+      : 1;
+  const taxCapacity = 1 / (1 + Math.max(0, ratio - 1) * 0.12);
   const base = ((c.baseRevenue * ratio * c.economy) / 100) * c.prices;
   const hardship = [0.91, 0.96, 1, 1.07, 1.15][
     difficultyNames.indexOf(w.opts.difficulty)
@@ -68,12 +83,9 @@ export function plan(w: World, c: Country) {
     hardship;
   const buildings = ps.reduce((s, p) => s + p.buildings.length, 0);
   const l = emptyLedger(c.cash);
-  l.tax = Math.round(base * 0.65 * c.tax);
+  l.tax = Math.round(base * 0.65 * c.tax * livingStandard * taxCapacity);
   l.customs = Math.round(
-    base *
-      0.23 *
-      (0.5 + c.trade / (2 * (c.id === "nov" ? 84 : 62))) *
-      (1 + 0.06 * treaties),
+    base * 0.23 * (0.5 + c.trade / (2 * (c.id === "nov" ? 84 : 62))),
   );
   l.customs += Math.round(
     Object.values(c.market.goods).reduce(
@@ -86,7 +98,16 @@ export function plan(w: World, c: Country) {
   l.assets = Math.round(base * 0.12);
   l.social = Math.round(cost * 0.14);
   l.education = Math.round(cost * 0.08 + buildings * 14);
-  l.works = Math.round(cost * 0.19 + buildings * 25);
+  l.works = Math.round(
+    cost * 0.19 +
+      buildings * 25 +
+      ps.reduce(
+        (sum, p) => sum + (Math.max(0, p.infra - 35) * p.pop) / c.basePop,
+        0,
+      ) *
+        c.baseCost *
+        0.0035,
+  );
   l.admin =
     Math.round(cost) -
     Math.round(cost * 0.14) -
@@ -100,7 +121,11 @@ export function plan(w: World, c: Country) {
   l.tax = Math.round(l.tax * (1 - integration * 0.2));
   l.admin += Math.round(cost * integration * 0.16);
   l.admin += Math.round(Math.max(0, c.cash + c.reserve - base * 2) * 0.016);
-  l.interest = Math.round(c.debt * 0.05);
+  l.interest = Math.round(
+    c.debt *
+      (0.05 +
+        Math.min(0.12, 0.035 * Math.max(0, c.debt / Math.max(1, base) - 0.7))),
+  );
   l.investment = c.projects
     .filter((p) => !p.paused)
     .reduce(
@@ -129,7 +154,9 @@ export function metric(w: World, c: Country): Metric {
     cash: c.cash,
     debt: c.debt,
     economy: c.economy,
-    perCapita: (c.baseRevenue * 8 * c.economy) / 100 / c.basePop,
+    perCapita:
+      ((c.baseRevenue * 8 * c.economy) / 100 / c.basePop) *
+      (c.demand ? Math.min(1.3, c.production / c.demand) : 1),
     literacy: mean("school"),
     life: 20 + mean("health") * 0.5,
     stability: c.stability,
@@ -219,6 +246,7 @@ export function create(input: Options, identifier: string): World {
       tech: [],
       knowledge: 8,
       ruler: 0,
+      reignStarted: start,
       people: [
         person((d.id === opts.player && opts.name) || d.ruler, born, null),
         person(successorName(w, d.id), born + 25 * 12, 0),
@@ -253,11 +281,11 @@ export function create(input: Options, identifier: string): World {
         city: p.city,
         pop,
         area: d.area / d.provinces.length,
-        infra: 35,
-        school: 11.5,
-        health: 25,
-        urban: 12,
-        grain: 80,
+        infra: nov ? 35 : i === 0 ? 42 : 28 + (p.lat < 50 ? 4 : 0),
+        school: nov ? 11.5 : i === 0 ? 15 : 8,
+        health: nov ? 25 : 24 + (p.lat < 50 ? 3 : 0),
+        urban: nov ? 12 : i === 0 ? 18 : 8,
+        grain: nov ? 80 : 74 + (p.lat < 50 ? 8 : 0),
         culture: d.culture,
         faith: d.faith,
         buildings: [],
@@ -302,20 +330,36 @@ function successorName(w: World, id: string) {
   )[id] ?? ["Иван", "Юрий", "Фёдор"];
   return choices[Math.floor(random(w) * choices.length)];
 }
+export function selectHeir(c: Country) {
+  const ruler = c.people[c.ruler];
+  const candidates = c.people
+    .map((p, index) => ({ p, index }))
+    .filter(
+      ({ p, index }) =>
+        index !== c.ruler && p.died === null && p.house === ruler.house,
+    );
+  const byAge = (
+    a: (typeof candidates)[number],
+    b: (typeof candidates)[number],
+  ) => a.p.born - b.p.born || a.index - b.index;
+  if (c.law === "Старшинство") return candidates.sort(byAge)[0]?.index ?? null;
+  const children = candidates
+    .filter(({ p }) => p.parent === c.ruler)
+    .sort(byAge);
+  return (
+    children[0]?.index ??
+    (c.heir !== null && candidates.some(({ index }) => index === c.heir)
+      ? c.heir
+      : (candidates.filter(({ index }) => index > c.ruler).sort(byAge)[0]
+          ?.index ?? null))
+  );
+}
 export function succession(w: World, c: Country, abdicate = false) {
   const old = c.people[c.ruler];
   if (!abdicate) old.died = w.at;
   const republican = c.form.includes("еспублика") || c.law === "Выборы совета";
-  if (!republican && c.law === "Старшинство") {
-    const relatives = c.people
-      .map((p, index) => ({ p, index }))
-      .filter(
-        ({ p, index }) =>
-          index !== c.ruler && p.died === null && p.house === old.house,
-      )
-      .sort((a, b) => a.p.born - b.p.born);
-    c.heir = relatives[0]?.index ?? null;
-  }
+  const previous = c.ruler;
+  c.heir = selectHeir(c);
   if (republican || c.heir === null) {
     c.people.push({
       spouse: null,
@@ -324,7 +368,7 @@ export function succession(w: World, c: Country, abdicate = false) {
         ? random(w) < 0.55
           ? old.house
           : "Дом " + successorName(w, c.id)
-        : old.house,
+        : "Дом " + successorName(w, c.id),
       born: w.at - (30 + Math.floor(random(w) * 18)) * 12,
       died: null,
       parent: null,
@@ -336,6 +380,7 @@ export function succession(w: World, c: Country, abdicate = false) {
   } else c.ruler = c.heir;
   const ruler = c.people[c.ruler];
   c.heir = null;
+  c.reignStarted = w.at;
   log(
     w,
     c.id,
@@ -344,15 +389,35 @@ export function succession(w: World, c: Country, abdicate = false) {
       ruler.name +
       " · " +
       ruler.house +
-      ".",
+      "." +
+      (ruler.house !== old.house ? " К власти пришёл новый дом." : ""),
+    "dynasty",
   );
   c.authority = clamp(40 + ruler.skill * 0.3);
+  if (c.ruler !== previous && !republican) c.heir = selectHeir(c);
   if (!republican && w.at - ruler.born < 16 * 12)
-    log(w, c.id, "Учреждено регентство до совершеннолетия наследника.");
+    log(
+      w,
+      c.id,
+      "Учреждено регентство до совершеннолетия наследника.",
+      "dynasty",
+    );
 }
 export function characters(w: World, c: Country) {
   const ruler = c.people[c.ruler],
     age = (w.at - ruler.born) / 12;
+  if (
+    w.at - ruler.born === 16 * 12 &&
+    !c.form.includes("еспублика") &&
+    c.law !== "Выборы совета"
+  ) {
+    log(
+      w,
+      c.id,
+      "Правитель достиг совершеннолетия и принял государственные полномочия.",
+      "dynasty",
+    );
+  }
   for (const [index, p] of c.people.entries()) {
     if (index === c.ruler || p.died !== null) continue;
     const years = (w.at - p.born) / 12;
@@ -360,13 +425,28 @@ export function characters(w: World, c: Country) {
     if (years > 91 || (years > 55 && random(w) < (years - 54) / 14500)) {
       p.died = w.at;
       if (index === c.heir) c.heir = null;
-      log(w, c.id, "Скончался член семьи: " + p.name + " · " + p.house + ".");
+      log(
+        w,
+        c.id,
+        "Скончался член семьи: " + p.name + " · " + p.house + ".",
+        "dynasty",
+      );
     }
   }
+  const children = c.people.filter(
+    (p) => p.parent === c.ruler && p.died === null,
+  );
+  const childDue =
+    children.length === 0 ||
+    (age < 57 &&
+      children.length < 4 &&
+      w.at - (c.reignStarted ?? start) >= 60 &&
+      w.at - children.at(-1)!.born >= 36);
   if (
-    c.heir === null &&
     age > 20 &&
-    random(w) < (ruler.spouse ? 0.026 : 0.018)
+    age < 65 &&
+    childDue &&
+    random(w) < (children.length ? 0.009 : ruler.spouse ? 0.026 : 0.018)
   ) {
     c.people.push({
       spouse: null,
@@ -379,16 +459,25 @@ export function characters(w: World, c: Country) {
       skill: Math.round(35 + random(w) * 40),
       diplomacy: Math.round(35 + random(w) * 45),
     });
-    c.heir = c.people.length - 1;
+    c.heir = selectHeir(c);
     log(
       w,
       c.id,
-      "В семье правителя родился ребёнок: " + c.people[c.heir].name + ".",
+      "В семье правителя родился ребёнок: " + c.people.at(-1)!.name + ".",
+      "dynasty",
     );
   }
+  if (c.heir === null) c.heir = selectHeir(c);
   ruler.health = clamp(ruler.health - (age > 48 ? 0.12 : 0.025));
-  if (age > 90 || (age > 48 && random(w) < (age - 47) / 12000)) {
-    const dispute = !c.form.includes("еспублика") && c.heir === null;
+  if (
+    age > 90 ||
+    (age > 48 &&
+      random(w) < ((age - 47) / 12000) * (1 + (80 - ruler.health) / 120))
+  ) {
+    const dispute =
+      !c.form.includes("еспублика") &&
+      c.law !== "Выборы совета" &&
+      selectHeir(c) === null;
     succession(w, c);
     if (dispute && c.id === w.opts.player && !w.pending)
       w.pending = {

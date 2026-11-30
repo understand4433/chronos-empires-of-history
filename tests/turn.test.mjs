@@ -46,14 +46,14 @@ test("100 лет, seed 515: период приостановлен событи
   assert.equal(view.statusText, "Приостановлен событием");
 });
 
-test("100 лет, seed 14000301: проходит 60 месяцев, остаток сохраняется", () => {
+test("100 лет, seed 14000301: автономное предложение через год сохраняет остаток", () => {
   const w = world({ seed: 14000301 });
   apply(w, { type: "turn", months: 1200 });
-  assert.equal(w.at, start + 60);
-  assert.equal(w.remaining, 1140);
+  assert.equal(w.at, start + 12);
+  assert.equal(w.remaining, 1188);
   assert.equal(w.turn.status, "paused");
   assert.equal(w.turn.reason, "event");
-  assert.equal(ageAt(w, w.countries.nov.people[w.countries.nov.ruler]), 49);
+  assert.equal(ageAt(w, w.countries.nov.people[w.countries.nov.ruler]), 45);
   assert.ok(w.pending);
 });
 

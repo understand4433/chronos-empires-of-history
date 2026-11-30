@@ -57,7 +57,12 @@ for (const [seed, years] of [
     assert.ok(resolved > 1);
     assert.ok(c.people.length > 3);
     assert.ok(Object.values(w.countries).some((c) => c.tech.length > 0));
-    assert.ok(w.treaties.length > 4);
+    assert.ok(
+      w.journal.some(
+        (e) =>
+          e.category === "diplomacy" && e.text.startsWith("Заключён договор"),
+      ),
+    );
     assert.ok(initial > 0);
     validate(w);
     const changes = w.journal.filter(
