@@ -92,6 +92,19 @@ try {
       .click();
   await primary("Атлас");
   await page.locator("path[data-province=nov0]").waitFor();
+  const pause = page
+    .getByRole("dialog")
+    .getByRole("heading", { name: "Меню кампании" });
+  await page.keyboard.press("Escape");
+  await pause.waitFor();
+  await page.keyboard.press("Escape");
+  await pause.waitFor({ state: "hidden" });
+  await page
+    .getByRole("button", { name: "Меню кампании", exact: true })
+    .click();
+  await pause.waitFor();
+  await page.keyboard.press("Escape");
+  await pause.waitFor({ state: "hidden" });
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: path.join(shots, "atlas.png") });
   await click("Приблизить");

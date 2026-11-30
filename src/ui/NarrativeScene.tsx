@@ -1,4 +1,4 @@
-import type { World } from "../game/model.ts";
+import type { SceneFormat, World } from "../game/model.ts";
 import { date, fmt } from "../game/catalog.ts";
 import { sceneView } from "../game/narrative.ts";
 import { turnView } from "../game/turn.ts";
@@ -22,8 +22,16 @@ export function CourtPortrait({ index }: { index?: number }) {
     />
   );
 }
-type Record = NonNullable<World["scenes"]>[number];
-export function DialogueLine({ line }: { line: Record["reaction"] }) {
+const formats: Record<SceneFormat, string> = {
+  audience: "Личная аудиенция",
+  council: "Государственный совет",
+  crisis: "Срочное дело",
+  negotiation: "Переговоры",
+  report: "Государственный доклад",
+  private: "За закрытыми дверями",
+};
+type SceneRecord = NonNullable<World["scenes"]>[number];
+export function DialogueLine({ line }: { line: SceneRecord["reaction"] }) {
   return (
     <div className="dialogue-line">
       <CourtPortrait index={line.portrait} />
@@ -32,12 +40,25 @@ export function DialogueLine({ line }: { line: Record["reaction"] }) {
           <strong>{line.name}</strong>
           <small>{line.office}</small>
         </div>
+        {line.cue && <small className="dialogue-cue">{line.cue}</small>}
         <p>{line.text}</p>
       </div>
     </div>
   );
 }
-export function SceneReceipt({ entry }: { entry: Record }) {
+function SceneFacts({ facts }: { facts: [string, string][] }) {
+  return (
+    <dl className="scene-facts">
+      {facts.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+export function SceneReceipt({ entry }: { entry: SceneRecord }) {
   return (
     <article className="scene-receipt">
       <header>
@@ -49,6 +70,9 @@ export function SceneReceipt({ entry }: { entry: Record }) {
       <details>
         <summary>Восстановить разговор</summary>
         <p>{entry.question}</p>
+        {entry.facts && entry.facts.length > 0 && (
+          <SceneFacts facts={entry.facts} />
+        )}
         {entry.lines.map((line, i) => (
           <DialogueLine key={i} line={line} />
         ))}
@@ -67,7 +91,7 @@ export function SceneReceipt({ entry }: { entry: Record }) {
         </div>
       )}
       {entry.continued && (
-        <small className="scene-thread">Переговоры продолжаются</small>
+        <small className="scene-thread">Разговор продолжается</small>
       )}
     </article>
   );
@@ -89,9 +113,12 @@ export function PendingScene({
     v = turnView(w),
     e = w.pending!;
   const lead = scene.lines[0];
+  const intimate = scene.format === "audience" || scene.format === "private";
   return (
     <article
-      className="story-scene event-scene narrative-event"
+      className={
+        "story-scene event-scene narrative-event scene-" + scene.format
+      }
       id="court-event"
     >
       <div className="narrative-caption">
@@ -101,12 +128,16 @@ export function PendingScene({
         <span>{scene.category}</span>
       </div>
       <header className="narrative-heading">
-        <CourtPortrait index={lead.portrait} />
+        {intimate && lead && <CourtPortrait index={lead.portrait} />}
         <div>
-          <small>{scene.voice}</small>
+          <small>{formats[scene.format]}</small>
           <h2>{scene.title}</h2>
-          <strong>{lead.name}</strong>
-          <small>{lead.office}</small>
+          {intimate && lead && (
+            <>
+              <strong>{lead.name}</strong>
+              <small>{lead.office}</small>
+            </>
+          )}
         </div>
       </header>
       <p className="scene-premise">{scene.question}</p>
@@ -116,19 +147,34 @@ export function PendingScene({
           {fmt(v.remaining)} мес. · цель {date(v.target)}
         </p>
       )}
-      <p className="scene-lead-quote">{lead.text}</p>
-      <div className="narrative-lines">
-        {scene.lines.slice(1).map((line, i) => (
-          <DialogueLine key={i} line={line} />
-        ))}
-      </div>
+      {scene.history.length > 0 && (
+        <details className="episode-history">
+          <summary>Предыдущие решения в этой истории</summary>
+          {scene.history.map((entry) => (
+            <SceneReceipt key={entry.after} entry={entry} />
+          ))}
+        </details>
+      )}
+      {scene.facts.length > 0 && <SceneFacts facts={scene.facts} />}
+      {intimate && lead && <p className="scene-lead-quote">{lead.text}</p>}
+      {scene.lines.length > Number(intimate) && (
+        <div className="narrative-lines">
+          {(intimate ? scene.lines.slice(1) : scene.lines).map((line, i) => (
+            <DialogueLine key={i} line={line} />
+          ))}
+        </div>
+      )}
       <div className="narrative-actions">
         <h3>
-          {e.stage === "council"
+          {e.stage === "council" || e.stage === "consultation"
             ? "Ответ после совета"
             : e.stage === "privileges"
               ? "Окончательное решение"
-              : "Ваш ответ"}
+              : e.stage === "concessions"
+                ? "Ответ на встречные условия"
+                : scene.format === "report" || scene.format === "council"
+                  ? "Постановление"
+                  : "Ваш ответ"}
         </h3>
         <div className="scene-choices">
           {scene.options.map((option) => (
@@ -141,6 +187,11 @@ export function PendingScene({
             >
               <strong>{option.title}</strong>
               <small>{option.effect}</small>
+              {option.cost > 0 &&
+                !option.effect.includes("₽") &&
+                !option.title.includes("₽") && (
+                  <small>Из казны {fmt(option.cost)} ₽</small>
+                )}
               {option.risk && <small>{option.risk}</small>}
               {option.blocked && (
                 <small className="choice-blocked">{option.blocked}</small>
@@ -150,7 +201,7 @@ export function PendingScene({
         </div>
       </div>
       <Counsel
-        key={e.kind + e.stage}
+        key={(e.scenario ?? e.kind) + e.stage}
         w={w}
         task="event"
         prefs={prefs}

@@ -74,6 +74,34 @@ export function courtIdentity(w: World, role: AdvisorRole) {
     portrait: cabinet[role].portrait,
   };
 }
+export function audienceTrust(w: World, role: AdvisorRole) {
+  const c = w.countries[w.opts.player];
+  const { seat } = courtIdentity(w, role);
+  return Math.min(
+    100,
+    Math.max(
+      0,
+      50 +
+        (w.audiences ?? [])
+          .filter(
+            (x) =>
+              x.actor === c.id &&
+              x.role === role &&
+              (x.tenure === undefined || x.tenure === seat),
+          )
+          .reduce((n, x) => n + (x.accepted ? 7 : -4), 0) +
+        (w.scenes ?? [])
+          .filter((entry) => entry.actor === c.id && entry.tenure === seat)
+          .reduce(
+            (sum, entry) =>
+              sum +
+              (entry.responses?.[role] ??
+                (entry.role === role ? (entry.standing ?? 0) : 0)),
+            0,
+          ),
+    ),
+  );
+}
 export function audience(w: World, role: AdvisorRole) {
   const c = w.countries[w.opts.player],
     p = w.provinces[c.capital],
@@ -87,22 +115,24 @@ export function audience(w: World, role: AdvisorRole) {
         x.role === role &&
         (x.tenure === undefined || x.tenure === seat),
     ) ?? [];
-  const trust = Math.min(
-    100,
-    Math.max(
-      0,
-      50 +
-        previous.reduce((n, x) => n + (x.accepted ? 7 : -4), 0) +
-        (w.scenes ?? [])
-          .filter(
-            (entry) =>
-              entry.actor === c.id &&
-              entry.role === role &&
-              entry.tenure === seat,
-          )
-          .reduce((sum, entry) => sum + (entry.standing ?? 0), 0),
-    ),
-  );
+  const trust = audienceTrust(w, role);
+  const peers = new Map<AdvisorRole, number>();
+  for (const entry of w.scenes ?? []) {
+    if (entry.actor !== c.id || entry.tenure !== seat || entry.continued)
+      continue;
+    if (!entry.lines.some((line) => line.role === role)) continue;
+    for (const line of entry.lines) {
+      if (
+        !line.role ||
+        line.role === role ||
+        (!line.cue &&
+          !entry.lines.some((speaker) => speaker.role === role && speaker.cue))
+      )
+        continue;
+      peers.set(line.role, (peers.get(line.role) ?? 0) + 1);
+    }
+  }
+  const frequentOpponent = [...peers].sort((a, b) => b[1] - a[1])[0]?.[0];
   const wars = w.wars.filter((t) => [t.a, t.b].includes(c.id)).length;
   const grain = c.market.goods.grain;
   const target =
@@ -236,6 +266,7 @@ export function audience(w: World, role: AdvisorRole) {
     trust,
     speech,
     opposition,
+    opponent: frequentOpponent && courtIdentity(w, frequentOpponent).name,
     order,
     blocked: blocked || "На этот месяц подходящих указов нет.",
   };

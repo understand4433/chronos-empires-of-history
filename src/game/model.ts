@@ -167,6 +167,8 @@ const nation = z.object({
   ruler: pos.int(),
   people: z.array(person).min(1),
   heir: pos.int().nullable(),
+  designatedHeir: pos.int().optional(),
+  landRegistry: z.enum(["Единая писцовая книга", "Волостные книги"]).optional(),
   projects: z.array(project),
   defaultAt: n.int(),
   production: pos,
@@ -277,7 +279,19 @@ export const sceneCategories = [
   "Восстание",
 ] as const;
 export type SceneCategory = (typeof sceneCategories)[number];
+export const sceneFormats = [
+  "audience",
+  "council",
+  "crisis",
+  "negotiation",
+  "report",
+  "private",
+] as const;
+export type SceneFormat = (typeof sceneFormats)[number];
 const spokenLine = z.object({
+  cue: word.optional(),
+  role: z.enum(advisorRoles).optional(),
+  position: word.optional(),
   name: word,
   office: word,
   portrait: pos.int().max(5).optional(),
@@ -342,18 +356,41 @@ export const schema = z.object({
         category: z.enum(sceneCategories),
         question: z.string().max(700),
         input: z.string().max(800).optional(),
-        lines: z.array(spokenLine).max(6),
+        sceneId: id.optional(),
+        episode: id.optional(),
+        previous: pos.int().optional(),
+        format: z.enum(sceneFormats).optional(),
+        lines: z.array(spokenLine).max(8),
+        facts: z
+          .array(z.tuple([word, word]))
+          .max(8)
+          .optional(),
         choice: word,
         reaction: spokenLine,
         changes: z.array(z.string().max(320)),
         role: z.enum(advisorRoles).optional(),
         tenure: pos.int().optional(),
         standing: n.int().min(-5).max(5).optional(),
+        responses: z
+          .partialRecord(z.enum(advisorRoles), n.int().min(-5).max(5))
+          .optional(),
         continued: z.boolean(),
       }),
     )
     .optional(),
   sceneCooldown: z.record(id, n.int()).optional(),
+  sceneQueue: z
+    .array(
+      z.object({
+        actor: id,
+        scenario: id,
+        episode: id,
+        due: pos.int(),
+        previous: pos.int(),
+        place: id.optional(),
+      }),
+    )
+    .optional(),
   history: z.record(id, z.array(metric)),
   annual: z.record(id, z.record(z.string().regex(/^\d{4}$/), ledger)),
   treaties: z.array(
@@ -399,12 +436,24 @@ export const schema = z.object({
         "clerical",
         "relief",
         "unrest",
+        "story",
       ]),
       title: word,
       body: word,
       target: id.optional(),
       place: id.optional(),
-      stage: z.enum(["council", "privileges"]).optional(),
+      stage: z
+        .enum([
+          "council",
+          "privileges",
+          "testimony",
+          "concessions",
+          "consultation",
+        ])
+        .optional(),
+      scenario: id.optional(),
+      episode: id.optional(),
+      previous: pos.int().optional(),
     })
     .nullable(),
   remaining: pos.int(),
@@ -459,7 +508,13 @@ export const command = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("event"),
-    choice: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+    choice: z.union([
+      z.literal(0),
+      z.literal(1),
+      z.literal(2),
+      z.literal(3),
+      z.literal(4),
+    ]),
   }),
   z.object({
     type: z.literal("project"),

@@ -56,7 +56,13 @@ async function start() {
 }
 async function exit(page, inGame) {
   const localServer = new URL(page.url()).origin;
-  if (inGame) await page.getByRole("button", { name: "Меню кампании" }).click();
+  if (inGame) {
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("dialog")
+      .getByRole("heading", { name: "Меню кампании" })
+      .waitFor();
+  }
   await page.getByRole("button", { name: "Выход", exact: true }).click();
   const done = once(child, "exit");
   await page

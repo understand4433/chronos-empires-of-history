@@ -365,6 +365,11 @@ export function selectHeir(c: Country) {
     a: (typeof candidates)[number],
     b: (typeof candidates)[number],
   ) => a.p.born - b.p.born || a.index - b.index;
+  if (
+    c.designatedHeir !== undefined &&
+    candidates.some(({ index }) => index === c.designatedHeir)
+  )
+    return c.designatedHeir;
   if (c.law === "Старшинство") return candidates.sort(byAge)[0]?.index ?? null;
   const children = candidates
     .filter(({ p }) => p.parent === c.ruler)
@@ -414,6 +419,7 @@ export function succession(w: World, c: Country, abdicate = false) {
   } else c.ruler = c.heir;
   const ruler = c.people[c.ruler];
   c.heir = null;
+  delete c.designatedHeir;
   c.reignStarted = w.at;
   log(
     w,

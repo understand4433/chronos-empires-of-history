@@ -840,6 +840,7 @@ export function Management({
     body = (
       <>
         <Pair name="Действующая форма" value={c.form} />
+        {c.landRegistry && <Pair name="Межевание" value={c.landRegistry} />}
         <label>
           Государственное имя
           <input

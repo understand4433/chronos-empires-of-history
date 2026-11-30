@@ -1162,3 +1162,52 @@
 .dispatch-changes {
   color: #dfbb8c !important;
 }
+
+.scene-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1.5rem;
+  margin: 1rem 0;
+  padding: 1rem 0;
+  border-block: 1px solid #84653662;
+}
+.scene-facts div {
+  flex: 1 1 9rem;
+}
+.scene-facts dt,
+.dialogue-cue {
+  color: #b7a688;
+  font-size: 0.8rem;
+}
+.scene-facts dd {
+  margin: 0.35rem 0 0;
+  color: #e9cd91;
+  font-size: 1.2rem;
+}
+.scene-crisis .scene-premise {
+  border-inline-start: 3px solid #a76a56;
+  padding-inline-start: 0.85rem;
+}
+.scene-private .scene-lead-quote {
+  max-width: 58ch;
+}
+.scene-negotiation .narrative-lines .dialogue-line:first-child {
+  border-inline-start: 2px solid #a98a50;
+}
+.scene-council .dialogue-line .court-portrait,
+.scene-negotiation .dialogue-line .court-portrait {
+  width: clamp(2.8rem, 8vw, 4rem);
+  height: clamp(2.8rem, 8vw, 4rem);
+}
+.dialogue-cue {
+  display: block;
+  margin-top: 0.25rem;
+  font-style: italic;
+}
+.episode-history {
+  color: #d9ba7c;
+  margin-block: 0.75rem;
+}
+.episode-history > summary {
+  cursor: pointer;
+}

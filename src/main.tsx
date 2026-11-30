@@ -161,6 +161,7 @@ function App() {
     setNav(false);
   };
   async function openModal(s: string) {
+    autoBeforeEvent.current = false;
     setAuto(false);
     setModal(s);
     if (["Загрузить сохранение", "Настройки"].includes(s))
@@ -191,6 +192,8 @@ function App() {
       );
     });
   }
+  const dismissTurn = () =>
+    setModal((active) => (active === "Меню кампании" ? active : ""));
   const run = async (cmd: Command) => {
     if (!w) return false;
     return job(async () => {
@@ -201,12 +204,11 @@ function App() {
         open("История");
       }
       if (next.pending) {
-        if (cmd.type === "turn") autoBeforeEvent.current = auto;
         setAuto(false);
-        setModal("");
+        dismissTurn();
         focusStory();
       } else if (cmd.type === "event") {
-        setModal("");
+        dismissTurn();
         if (autoBeforeEvent.current && next.remaining > 0) {
           autoBeforeEvent.current = true;
           setAuto(true);
@@ -215,7 +217,7 @@ function App() {
       if (next.reports.length > w.reports.length) {
         setAuto(false);
         autoBeforeEvent.current = false;
-        setModal("");
+        dismissTurn();
         focusStory();
         setMsg("");
         return;
@@ -265,7 +267,7 @@ function App() {
   const startScreen = async (cmd: Command) => {
     setModal("Течение времени");
     setMsg("");
-    if (!(await run(cmd))) setModal("");
+    if (!(await run(cmd))) dismissTurn();
   };
   useEffect(() => {
     if (
@@ -282,7 +284,7 @@ function App() {
         action: "continue",
         step: Math.max(3, Math.ceil((w.turn!.target - w.turn!.start) / 40)),
       }).then((ok) => {
-        if (!ok) setModal("");
+        if (!ok) dismissTurn();
       });
     }, 400);
     return () => clearTimeout(timer);
@@ -315,14 +317,19 @@ function App() {
   }, [auto, w, busy, modal, months]);
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
-      if (!w || modal || e.repeat) return;
-      if (e.key === "F5" || e.key === "F9") {
+      if (!w || e.defaultPrevented) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (e.repeat) return;
+        setAuto(false);
+        autoBeforeEvent.current = false;
+        setModal((active) =>
+          active === "Меню кампании" ? "" : "Меню кампании",
+        );
+      } else if (!modal && !e.repeat && (e.key === "F5" || e.key === "F9")) {
         e.preventDefault();
         if (e.key === "F5") void save("quick");
         else void loadSlot({ campaign: w.id, slot: "quick" });
-      } else if (e.key === "Escape") {
-        setAuto(false);
-        setModal("Меню кампании");
       }
     };
     window.addEventListener("keydown", f);

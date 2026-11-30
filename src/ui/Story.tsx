@@ -393,6 +393,8 @@ export function Story({
               <small className="scene-actors">
                 {discussion.temperament}. {discussion.position}.{" "}
                 {discussion.interest}
+                {discussion.opponent &&
+                  " Споры на совете: " + discussion.opponent + "."}
               </small>
               {discussion.order ? (
                 <OrderDetails order={discussion.order} />

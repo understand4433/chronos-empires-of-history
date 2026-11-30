@@ -1,4 +1,11 @@
-import { contextualScene, resolveScene, prepareOrder } from "./narrative.ts";
+import {
+  contextualScene,
+  resolveScene,
+  prepareOrder,
+  sceneReady,
+  validStory,
+} from "./narrative.ts";
+import { stories } from "./sceneStories.ts";
 import { audience } from "./audience.ts";
 import { demographicPhase, regionalDemography } from "./demography.ts";
 import { ageAt } from "./turn.ts";
@@ -193,7 +200,10 @@ function monthly(w: World, c: Country, yearPlan: Ledger) {
     demand = 0;
   for (const p of ps) {
     p.integration = clamp(
-      p.integration + 0.24 + (regency ? 40 : c.people[c.ruler].skill) * 0.0015,
+      p.integration +
+        0.24 +
+        (regency ? 40 : c.people[c.ruler].skill) * 0.0015 +
+        (p.id !== c.capital && c.landRegistry === "Волостные книги" ? 0.08 : 0),
     );
     const schools =
       p.buildings.includes("school") || p.buildings.includes("academy");
@@ -622,6 +632,7 @@ function simulate(w: World, steps: number) {
       for (const o of Object.values(w.countries)) agent(w, o);
       checkpoint(w);
     }
+    contextualScene(w);
     if (
       !w.pending &&
       w.opts.events !== "Отключены" &&
@@ -633,7 +644,14 @@ function simulate(w: World, steps: number) {
       const hasTrade = w.treaties.some(
         (t) => t.kind === "Торговля" && [t.a, t.b].includes(c.id),
       );
-      if (early && c.trade >= 78 && hasTrade && special < 0.36) {
+      const cooldown = { Редкие: 96, Обычные: 72, Частые: 36 }[w.opts.events];
+      if (
+        early &&
+        c.trade >= 78 &&
+        hasTrade &&
+        special < 0.36 &&
+        sceneReady(w, "fair", cooldown)
+      ) {
         w.pending = {
           kind: "fair",
           title: "Грамота о международной ярмарке",
@@ -644,7 +662,8 @@ function simulate(w: World, steps: number) {
         c.form.includes("еспублика") &&
         c.stability >= 54 &&
         c.authority > 50 &&
-        special > 0.78
+        special > 0.78 &&
+        sceneReady(w, "charter", cooldown)
       ) {
         w.pending = {
           kind: "charter",
@@ -652,7 +671,13 @@ function simulate(w: World, steps: number) {
           body: "Общины требуют закрепить свои права. Грамота усилит доверие и торговлю за счёт части полномочий правителя.",
         };
       } else {
-        const harvest = random(w) < 0.5;
+        const harvestFirst = random(w) < 0.5;
+        const available = [
+          harvestFirst ? "harvest" : "petition",
+          harvestFirst ? "petition" : "harvest",
+        ].find((kind) => sceneReady(w, kind, cooldown));
+        if (!available) continue;
+        const harvest = available === "harvest";
         if (harvest) {
           c.market.goods.grain.stock *= 0.8;
           for (const p of lands(w, c.id)) p.grain = Math.max(0, p.grain - 18);
@@ -667,7 +692,6 @@ function simulate(w: World, steps: number) {
       }
       log(w, c.id, w.pending.title);
     }
-    contextualScene(w);
     if (w.pending || !lands(w, c.id).length) break;
   }
 }
@@ -844,6 +868,7 @@ export function apply(w: World, input: Command) {
       if (c.law === cmd.law) throw Error("Этот закон уже действует");
       money(w, c, 600);
       c.law = cmd.law;
+      delete c.designatedHeir;
       c.stability = clamp(c.stability - 3);
       log(w, c.id, "Принят закон о преемстве: " + cmd.law + ".");
       break;
@@ -918,6 +943,7 @@ export function apply(w: World, input: Command) {
       money(w, c, 1800);
       c.form = cmd.form;
       c.law = cmd.form.includes("еспублика") ? "Выборы совета" : "Первородство";
+      delete c.designatedHeir;
       c.name = cmd.name.trim();
       c.stability = clamp(c.stability - 8);
       c.authority = clamp(c.authority + 3);
@@ -1073,6 +1099,7 @@ export function validate(raw: unknown): World {
       id !== c.id ||
       !c.people[c.ruler] ||
       (c.heir !== null && !c.people[c.heir]) ||
+      (c.designatedHeir !== undefined && !c.people[c.designatedHeir]) ||
       !w.history[id]?.length ||
       !w.annual[id] ||
       !allPlaces[c.capital] ||
@@ -1124,8 +1151,20 @@ export function validate(raw: unknown): World {
       scene.after > w.journal.length
     )
       throw Error("Повреждена запись повествования");
-  if (w.pending?.stage && w.pending.kind !== "offer")
+  if (w.pending && !validStory(w.pending))
     throw Error("Недопустимое продолжение сцены");
+  for (const item of w.sceneQueue ?? []) {
+    const previous = w.scenes?.[item.previous];
+    if (
+      !Object.hasOwn(stories, item.scenario) ||
+      !w.countries[item.actor] ||
+      previous?.actor !== item.actor ||
+      previous.episode !== item.episode ||
+      item.due <= previous.at ||
+      (item.place && !w.provinces[item.place])
+    )
+      throw Error("Повреждено отложенное событие");
+  }
   if (w.pending?.place && w.provinces[w.pending.place]?.owner !== w.opts.player)
     throw Error("Недоступна провинция события");
   if (

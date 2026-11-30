@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { chromium } from "playwright-core";
 import { Store } from "../server/store.mjs";
+import { stories } from "../src/game/sceneStories.ts";
 import { basic } from "../src/game/world.ts";
 import { apply } from "../src/game/engine.ts";
 import { agent, transfer } from "../src/game/politics.ts";
@@ -91,6 +92,18 @@ try {
   await eventChoices.last().click();
   await page.locator(".next").filter({ hasText: "Продолжить ход" }).waitFor();
   await page.screenshot({ path: path.join(shots, "period.png") });
+  await page.locator(".next").click();
+  await page.locator("dialog .folio progress").waitFor();
+  await page.keyboard.press("Escape");
+  const pause = page
+    .getByRole("dialog")
+    .getByRole("heading", { name: "Меню кампании" });
+  await pause.waitFor();
+  const pausedDate = await page.locator(".date strong").innerText();
+  await page.waitForTimeout(600);
+  assert.equal(await page.locator(".date strong").innerText(), pausedDate);
+  await page.keyboard.press("Escape");
+  await pause.waitFor({ state: "hidden" });
   await page.locator(".next").click();
   await page.locator("dialog .folio progress").waitFor();
   await button("Мир").click();
@@ -190,8 +203,13 @@ try {
   const diplomatic = page.locator(".narrative-event");
   await diplomatic.getByRole("heading", { name: "Торговая грамота" }).waitFor();
   assert.equal(await eventChoices.count(), 4);
+  await page.keyboard.press("Escape");
+  await pause.waitFor();
+  await page.keyboard.press("Escape");
+  await pause.waitFor({ state: "hidden" });
+  assert.equal(await eventChoices.count(), 4);
   assert.ok(
-    await diplomatic.locator(".narrative-heading .court-portrait").isVisible(),
+    await diplomatic.locator(".narrative-lines .court-portrait").isVisible(),
   );
   assert.ok(
     await page.evaluate(async () => {
@@ -327,6 +345,59 @@ try {
   await page.getByText("Герб, знамя и титул", { exact: true }).click();
   await page.getByLabel("Титул правителя").waitFor();
   await page.screenshot({ path: path.join(shots, "founded-state.png") });
+  await button("Меню кампании").click();
+  await button("В главное меню").click();
+  await stop();
+  const reform = new Store(path.join(folder, "chronos.sqlite"));
+  try {
+    const world = reform.newCampaign(basic);
+    const { title, body } = stories["land-register"];
+    world.pending = {
+      kind: "story",
+      scenario: "land-register",
+      title,
+      body,
+      episode: "ui-reform",
+    };
+    reform.put(world, "auto");
+  } finally {
+    reform.close();
+  }
+  await page.goto(await start());
+  await button("Продолжить игру").click();
+  const council = page.locator(".scene-council");
+  await council
+    .getByRole("heading", { name: "Межа под новой печатью" })
+    .waitFor();
+  assert.equal(await council.locator(".dialogue-line").count(), 3);
+  assert.equal(await eventChoices.count(), 5);
+  for (const width of [390, 768, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    await council.scrollIntoViewIfNeeded();
+    assert.ok(
+      await council.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    );
+    await page.screenshot({
+      path: path.join(shots, "evolution-" + width + ".png"),
+    });
+  }
+  await council
+    .getByRole("button", { name: /Потребовать показания свидетелей/ })
+    .click();
+  await council.getByText(/водопой/).waitFor();
+  await stop();
+  await page.goto(await start());
+  await button("Продолжить игру").click();
+  await council.getByText(/водопой/).waitFor();
+  await council.getByText("Предыдущие решения в этой истории").click();
+  await council
+    .locator(".scene-answer")
+    .getByText("Потребовать показания свидетелей")
+    .waitFor();
+  await council
+    .getByRole("button", { name: /Отдать межевание местным свидетелям/ })
+    .click();
+  await council.waitFor({ state: "hidden" });
   await button("Меню кампании").click();
   await button("В главное меню").click();
   await button("Новая кампания").click();
