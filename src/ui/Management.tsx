@@ -1,3 +1,4 @@
+import { SceneReceipt } from "./NarrativeScene.tsx";
 import { Report } from "./Chronicle.tsx";
 import { Graph } from "./Graph.tsx";
 import { FamilyTree } from "./FamilyTree.tsx";
@@ -937,6 +938,14 @@ export function Management({
           </>
         ) : (
           <p>Первый доклад появится после завершения хода.</p>
+        )}
+        {!!w.scenes?.length && (
+          <details className="archived-dialogues">
+            <summary>Решения и переговоры · {w.scenes.length}</summary>
+            {[...w.scenes].reverse().map((entry, i) => (
+              <SceneReceipt key={i} entry={entry} />
+            ))}
+          </details>
         )}
         <h3>Мировая летопись</h3>
         <label>

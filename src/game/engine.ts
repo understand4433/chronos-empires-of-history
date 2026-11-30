@@ -1,5 +1,5 @@
+import { contextualScene, resolveScene, prepareOrder } from "./narrative.ts";
 import { audience } from "./audience.ts";
-import { resolveOrder } from "./orders.ts";
 import { demographicPhase, regionalDemography } from "./demography.ts";
 import { ageAt } from "./turn.ts";
 import {
@@ -45,7 +45,6 @@ import {
   conflicts,
   diplomacy,
   enact,
-  resolve,
   transfer,
   heir,
 } from "./politics.ts";
@@ -668,6 +667,7 @@ function simulate(w: World, steps: number) {
       }
       log(w, c.id, w.pending.title);
     }
+    contextualScene(w);
     if (w.pending || !lands(w, c.id).length) break;
   }
 }
@@ -747,6 +747,7 @@ export function apply(w: World, input: Command) {
   if (
     w.pending &&
     cmd.type !== "event" &&
+    cmd.type !== "order" &&
     cmd.type !== "switch" &&
     cmd.type !== "note"
   )
@@ -760,7 +761,12 @@ export function apply(w: World, input: Command) {
       );
     const brief = cmd.type === "audience" ? audience(w, cmd.role) : null;
     const proposal =
-      cmd.type === "order" ? resolveOrder(w, cmd.text) : brief?.order;
+      cmd.type === "order" ? prepareOrder(w, cmd.text) : brief?.order;
+    if (cmd.type === "order" && proposal?.command.type === "event") {
+      apply(w, proposal.command);
+      w.scenes!.at(-1)!.input = cmd.text;
+      return w;
+    }
     const accepted = cmd.type === "order" || cmd.accept;
     const before = w.journal.length;
     let result = "Совет отложен. Действующая политика сохранена.";
@@ -788,6 +794,7 @@ export function apply(w: World, input: Command) {
             ? "Утвердить предложение"
             : "Оставить политику",
       counsel: (brief?.speech || proposal?.title || "").slice(0, 1600),
+      ...(brief?.opposition ? { opposition: brief.opposition } : {}),
       result,
       accepted,
     });
@@ -810,7 +817,7 @@ export function apply(w: World, input: Command) {
     }
     case "event":
       if (w.turn?.status === "paused") w.turn.baseline ??= baseline(w);
-      resolve(w, cmd.choice);
+      resolveScene(w, cmd.choice);
       if (w.turn?.status === "paused" && !w.remaining && !w.pending) {
         w.turn.status = "completed";
         w.turn.reason = w.at === w.opts.endYear * 12 ? "limit" : "completed";
@@ -1109,6 +1116,24 @@ export function validate(raw: unknown): World {
       )
         throw Error("Неверный финансовый баланс");
   }
+  for (const scene of w.scenes ?? [])
+    if (
+      !w.countries[scene.actor] ||
+      scene.at > w.at ||
+      scene.before > scene.after ||
+      scene.after > w.journal.length
+    )
+      throw Error("Повреждена запись повествования");
+  if (w.pending?.stage && w.pending.kind !== "offer")
+    throw Error("Недопустимое продолжение сцены");
+  if (w.pending?.place && w.provinces[w.pending.place]?.owner !== w.opts.player)
+    throw Error("Недоступна провинция события");
+  if (
+    w.pending &&
+    ["offer", "relief", "peace", "border"].includes(w.pending.kind) &&
+    !w.pending.target
+  )
+    throw Error("Не указан участник события");
   for (const entry of w.audiences ?? [])
     if (
       !w.countries[entry.actor] ||

@@ -136,7 +136,10 @@ try {
   await page.screenshot({ path: path.join(shots, "order.png") });
   await button("Подписать распоряжение").click();
   await page.locator(".spoken-entry").getByText("Открыть школу").waitFor();
-  await page.getByRole("button", { name: "Казначей", exact: true }).click();
+  await page
+    .locator(".reign-panel")
+    .getByRole("button", { name: "Казначей", exact: true })
+    .click();
   await button("Оставить политику").click();
   await page
     .locator("#court-council")
@@ -164,6 +167,86 @@ try {
     .locator(".proj-mini")
     .filter({ hasText: "Учредить городскую школу" })
     .waitFor();
+  await stop();
+  const branch = new Store(path.join(folder, "chronos.sqlite"));
+  try {
+    const limited = branch.newCampaign({ ...basic, events: "Отключены" });
+    apply(limited, { type: "turn", months: 120, step: 1 });
+    limited.pending = {
+      kind: "offer",
+      target: "rya",
+      title: "Торговая грамота",
+      body: "Рязанская делегация просит открыть рынки.",
+    };
+    limited.relations["nov:rya"] = 25;
+    limited.turn.status = "paused";
+    limited.turn.reason = "event";
+    branch.put(limited, "auto");
+  } finally {
+    branch.close();
+  }
+  await page.goto(await start());
+  await button("Продолжить игру").click();
+  const diplomatic = page.locator(".narrative-event");
+  await diplomatic.getByRole("heading", { name: "Торговая грамота" }).waitFor();
+  assert.equal(await eventChoices.count(), 4);
+  assert.ok(
+    await diplomatic.locator(".narrative-heading .court-portrait").isVisible(),
+  );
+  assert.ok(
+    await page.evaluate(async () => {
+      const image = new Image();
+      image.src = "/court-portraits.png";
+      await image.decode();
+      return image.naturalWidth > 0;
+    }),
+  );
+  await button("Свернуть двор").click();
+  assert.equal(await page.locator(".reign-panel").count(), 0);
+  await button("Развернуть двор").click();
+  await diplomatic
+    .getByRole("button", { name: /Передать вопрос совету/ })
+    .click();
+  await diplomatic
+    .getByRole("heading", { name: "Ответ после совета" })
+    .waitFor();
+  await diplomatic.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(shots, "narrative-council.png") });
+  await stop();
+  await page.goto(await start());
+  await button("Продолжить игру").click();
+  await diplomatic
+    .getByRole("heading", { name: "Ответ после совета" })
+    .waitFor();
+  await input.fill(
+    "Начать переговоры с Рязанью, но не соглашаться на их первоначальные условия",
+  );
+  await button("Разобрать распоряжение").click();
+  await page
+    .locator(".order-scene")
+    .getByRole("heading", {
+      name: "Потребовать взаимных привилегий",
+      exact: true,
+    })
+    .waitFor();
+  await button("Подписать распоряжение").click();
+  await diplomatic
+    .getByRole("heading", { name: "Окончательное решение" })
+    .waitFor();
+  await diplomatic
+    .getByRole("button", { name: /Подписать встречную грамоту/ })
+    .click();
+  await page
+    .locator(".scene-receipt")
+    .getByText("Отношения · +12", { exact: true })
+    .waitFor();
+  await page.locator(".next").filter({ hasText: "Продолжить ход" }).waitFor();
+  await main("Летопись");
+  await page.getByText(/Решения и переговоры/).click();
+  assert.equal(
+    await page.locator(".archived-dialogues .scene-receipt").count(),
+    3,
+  );
   await stop();
   const db = new Store(path.join(folder, "chronos.sqlite"));
   let campaign;

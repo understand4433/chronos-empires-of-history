@@ -1,26 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { AdvisorRole, World } from "../game/model.ts";
 import { audience, cabinet } from "../game/audience.ts";
-import { date, era, fmt, realmShort } from "../game/catalog.ts";
-import { eventBrief } from "../game/eventBrief.ts";
-import { eventChoices } from "../game/politics.ts";
-import { turnView } from "../game/turn.ts";
+import { date, era, fmt } from "../game/catalog.ts";
 import type { OrderPlan } from "../game/orders.ts";
 import { api, Icon } from "./shared.tsx";
-import { Counsel } from "./Counsel.tsx";
-import type { Prefs, Run } from "./shared.tsx";
+import {
+  CourtPortrait,
+  PendingScene,
+  SceneReceipt,
+  DialogueLine,
+} from "./NarrativeScene.tsx";
+import type { AdvisorAccess } from "./NarrativeScene.tsx";
+import type { Run } from "./shared.tsx";
 import { Portrait } from "./Portrait.tsx";
 
-export function CourtPortrait({ index }: { index: number }) {
-  const position = (index % 3) * 50 + "% " + Math.floor(index / 3) * 100 + "%";
-  return (
-    <span
-      className="court-portrait"
-      aria-hidden="true"
-      style={{ backgroundPosition: position }}
-    />
-  );
-}
 function OrderDetails({
   order,
   forecast,
@@ -51,85 +44,17 @@ function OrderDetails({
     </div>
   );
 }
-type AdvisorAccess = {
-  prefs: Prefs;
-  secret: string;
-  notify: (message: string) => void;
-};
-function PendingScene({
-  w,
-  run,
-  busy,
-  prefs,
-  secret,
-  notify,
-}: { w: World; run: Run; busy: boolean } & AdvisorAccess) {
-  const event = w.pending!,
-    brief = eventBrief(w),
-    turn = turnView(w);
-  const country = w.countries[w.opts.player];
-  const advisor: AdvisorRole = event.target
-    ? "envoy"
-    : event.kind === "default"
-      ? "treasury"
-      : event.kind === "discovery"
-        ? "scholar"
-        : "commons";
+function reportMeasures(report: World["reports"][number]) {
+  const a = report.opening,
+    b = report.closing;
+  if (!a || !b) return null;
+  const change = (from: number, to: number) =>
+    (to > from ? "+" : "") + fmt(to - from, 1);
   return (
-    <article className="story-scene event-scene" id="court-event">
-      <div className="scene-person">
-        <CourtPortrait index={event.target ? 5 : cabinet[advisor].portrait} />
-        <div>
-          <small>
-            {event.target
-              ? realmShort(w, event.target)
-              : cabinet[advisor].office}{" "}
-            · Требуется решение
-          </small>
-          <h2>{event.title}</h2>
-        </div>
-      </div>
-      <div className="scene-copy">
-        <p>{event.body}</p>
-        <p className="scene-actors">{brief.actors}</p>
-        {turn && (
-          <p className="turn-summary">
-            Ход приостановлен · прошло {fmt(turn.elapsed)} мес., осталось{" "}
-            {fmt(turn.remaining)} мес. · цель {date(turn.target)}
-          </p>
-        )}
-        <blockquote>
-          <small>
-            {audience(w, advisor).name} · {cabinet[advisor].office}
-          </small>
-          <p>{brief.advice}</p>
-        </blockquote>
-        <Counsel
-          w={w}
-          task="event"
-          prefs={prefs}
-          secret={secret}
-          notify={notify}
-          run={run}
-        />
-        <div className="scene-choices">
-          {eventChoices(event.kind).map((option, index) => (
-            <button
-              type="button"
-              className={index === 0 ? "gold" : ""}
-              key={option}
-              disabled={busy || (index === 0 && country.cash < brief.cost)}
-              onClick={() =>
-                void run({ type: "event", choice: index as 0 | 1 })
-              }
-            >
-              <strong>{option}</strong>
-              <small>{brief.effects[index]}</small>
-            </button>
-          ))}
-        </div>
-      </div>
-    </article>
+    <p className="dispatch-changes">
+      Казна {change(a.cash, b.cash)} ₽ · жители {change(a.pop, b.pop)} ·
+      стабильность {change(a.stability, b.stability)}
+    </p>
   );
 }
 type Draft = OrderPlan & { forecast: string; rev: number; text: string };
@@ -138,6 +63,9 @@ type Props = {
   run: Run;
   busy: boolean;
   focus: number;
+  advisor: AdvisorRole;
+  selectAdvisor: (role: AdvisorRole) => void;
+  counselFocus: number;
   report: (index: number) => void;
   packages: () => void;
   open: (section: string) => void;
@@ -147,6 +75,9 @@ export function Story({
   run,
   busy,
   focus,
+  advisor,
+  selectAdvisor,
+  counselFocus,
   report,
   packages,
   open,
@@ -156,8 +87,7 @@ export function Story({
 }: Props) {
   const c = w.countries[w.opts.player],
     r = c.people[c.ruler];
-  const [selected, setSelected] = useState<AdvisorRole>("treasury"),
-    [text, setText] = useState(""),
+  const [text, setText] = useState(""),
     [draft, setDraft] = useState<Draft | null>(null),
     [error, setError] = useState(""),
     [reading, setReading] = useState(false),
@@ -166,24 +96,36 @@ export function Story({
   const latestEvent = useRef<HTMLDivElement>(null);
   const diaryEnd = useRef<HTMLDivElement>(null);
   const draftBox = useRef<HTMLDivElement>(null);
-  const discussion = audience(w, selected);
+  const discussion = audience(w, advisor);
+  const council = useRef<HTMLElement>(null);
+  const lastFocus = useRef(counselFocus);
+  useEffect(() => {
+    if (counselFocus > 0 && counselFocus !== lastFocus.current)
+      council.current?.scrollIntoView({ block: "start" });
+    lastFocus.current = counselFocus;
+  }, [counselFocus]);
   const locked = !!w.pending || busy || w.turn?.status === "running";
   const ownAudiences = (w.audiences ?? []).filter(
     (entry) => entry.actor === c.id,
   );
-  const count = ownAudiences.length;
+  const scenes = (w.scenes ?? []).filter((entry) => entry.actor === c.id);
+  const count = ownAudiences.length + scenes.length;
+  const ordersLocked =
+    busy ||
+    w.turn?.status === "running" ||
+    (!!w.pending && w.pending.kind !== "offer");
   const lastShown = useRef(count);
   useEffect(() => {
-    if (w.pending) latestEvent.current?.scrollIntoView({ block: "nearest" });
+    if (w.pending) latestEvent.current?.scrollIntoView({ block: "start" });
     else if (count > lastShown.current || focus > 0)
       diaryEnd.current?.scrollIntoView({ block: "nearest" });
     lastShown.current = count;
-  }, [w.pending?.title, count, focus]);
+  }, [w.pending?.title, w.pending?.stage, count, focus]);
   useEffect(() => {
     if (draft || error) draftBox.current?.scrollIntoView({ block: "nearest" });
   }, [draft, error]);
   const narrated = new Set(
-    ownAudiences.flatMap((entry) =>
+    [...ownAudiences, ...scenes].flatMap((entry) =>
       entry.before === undefined
         ? []
         : Array.from(
@@ -214,6 +156,13 @@ export function Story({
       entry,
       key: index,
     })),
+    ...scenes.map((entry, key) => ({
+      kind: "scene" as const,
+      index: entry.after * 2 - 1,
+      at: entry.at,
+      entry,
+      key,
+    })),
     ...w.reports.flatMap((entry, key) =>
       entry.actor === c.id
         ? [
@@ -233,7 +182,7 @@ export function Story({
   ].sort((a, b) => a.at - b.at || a.index - b.index);
   const prior = entries.slice(-limit);
   const request = async () => {
-    if (locked || reading || text.trim().length < 2) return;
+    if (ordersLocked || reading || text.trim().length < 2) return;
     const value = text.trim(),
       rev = w.rev;
     setDraft(null);
@@ -286,18 +235,6 @@ export function Story({
           <div className="history-divider">
             <span>{date(w.at)}</span>
           </div>
-          <div ref={latestEvent}>
-            {w.pending && (
-              <PendingScene
-                w={w}
-                run={run}
-                busy={busy}
-                prefs={prefs}
-                secret={secret}
-                notify={notify}
-              />
-            )}
-          </div>
           {!!prior.length && (
             <section className="story-entries" aria-label="История решений">
               {entries.length > limit && (
@@ -340,6 +277,8 @@ export function Story({
                       <p>{item.text}</p>
                     </div>
                   </article>
+                ) : item.kind === "scene" ? (
+                  <SceneReceipt key={"s" + item.key} entry={item.entry} />
                 ) : item.kind === "report" ? (
                   <article className="story-dispatch" key={"r" + item.key}>
                     <Icon name="book" />
@@ -352,6 +291,7 @@ export function Story({
                         )?.[1] ??
                           date(item.entry.from) + " — " + date(item.entry.to)}
                       </p>
+                      {reportMeasures(item.entry)}
                     </div>
                     <button onClick={() => report(item.key)}>
                       Читать доклад <Icon name="arrow" size={14} />
@@ -381,6 +321,9 @@ export function Story({
                       </small>
                       <strong>{item.entry.input}</strong>
                       <p>{item.entry.counsel}</p>
+                      {item.entry.opposition && (
+                        <DialogueLine line={item.entry.opposition} />
+                      )}
                       <p className={item.entry.accepted ? "order-result" : ""}>
                         {item.entry.result}
                       </p>
@@ -390,8 +333,20 @@ export function Story({
               )}
             </section>
           )}
+          <div ref={latestEvent}>
+            {w.pending && (
+              <PendingScene
+                w={w}
+                run={run}
+                busy={busy}
+                prefs={prefs}
+                secret={secret}
+                notify={notify}
+              />
+            )}
+          </div>
           <div ref={diaryEnd} />
-          <section className="story-scene" id="court-council">
+          <section className="story-scene" id="court-council" ref={council}>
             <div className="council-title">
               <div>
                 <small>ДВОР</small>
@@ -410,9 +365,9 @@ export function Story({
               ).map(([key, person]) => (
                 <button
                   key={key}
-                  className={selected === key ? "on" : ""}
-                  aria-pressed={selected === key}
-                  onClick={() => setSelected(key)}
+                  className={advisor === key ? "on" : ""}
+                  aria-pressed={advisor === key}
+                  onClick={() => selectAdvisor(key)}
                 >
                   <CourtPortrait index={person.portrait} />
                   <span>{person.office}</span>
@@ -430,8 +385,14 @@ export function Story({
             </div>
             <div className="scene-copy">
               <p>{discussion.speech}</p>
+              {discussion.opposition && (
+                <blockquote className="council-reply">
+                  <DialogueLine line={discussion.opposition} />
+                </blockquote>
+              )}
               <small className="scene-actors">
-                {discussion.temperament}. {discussion.interest}
+                {discussion.temperament}. {discussion.position}.{" "}
+                {discussion.interest}
               </small>
               {discussion.order ? (
                 <OrderDetails order={discussion.order} />
@@ -447,7 +408,7 @@ export function Story({
                     onClick={() =>
                       void run({
                         type: "audience",
-                        role: selected,
+                        role: advisor,
                         accept: true,
                       })
                     }
@@ -461,7 +422,7 @@ export function Story({
                   onClick={() =>
                     void run({
                       type: "audience",
-                      role: selected,
+                      role: advisor,
                       accept: false,
                     })
                   }
@@ -493,7 +454,7 @@ export function Story({
                     <button
                       className="gold"
                       disabled={
-                        locked ||
+                        ordersLocked ||
                         draft.rev !== w.rev ||
                         draft.text !== text.trim()
                       }
@@ -551,18 +512,20 @@ export function Story({
           <button
             type="submit"
             aria-label="Разобрать распоряжение"
-            disabled={reading || locked || text.trim().length < 2}
+            disabled={reading || ordersLocked || text.trim().length < 2}
           >
             {reading ? "Совет разбирает…" : "Разобрать"}{" "}
             <Icon name="arrow" size={15} />
           </button>
         </div>
         <small>
-          {w.pending
-            ? "Сначала ответьте на срочное событие."
-            : w.turn?.status === "running"
-              ? "Завершите или продолжите текущий период."
-              : "Указ вступает в силу после подписи."}
+          {w.pending?.kind === "offer"
+            ? "Можно запросить встречные условия или передать вопрос совету."
+            : w.pending
+              ? "Сначала ответьте на срочное событие."
+              : w.turn?.status === "running"
+                ? "Завершите или продолжите текущий период."
+                : "Указ вступает в силу после подписи."}
         </small>
       </form>
     </section>
@@ -572,10 +535,14 @@ export function ReignPanel({
   w,
   open,
   pending,
+  consult,
+  collapse,
 }: {
   w: World;
   open: (s: string) => void;
   pending: () => void;
+  consult: (role: AdvisorRole) => void;
+  collapse: () => void;
 }) {
   const c = w.countries[w.opts.player],
     r = c.people[c.ruler],
@@ -584,6 +551,13 @@ export function ReignPanel({
     <aside className="reign-panel" aria-label="Состояние двора">
       <div className="reign-label">
         <Icon name="crown" /> <span>ДЕЙСТВУЮЩИЙ ДВОР</span>
+        <button
+          className="iconbtn quiet"
+          aria-label="Свернуть двор"
+          onClick={collapse}
+        >
+          <Icon name="arrow" size={16} />
+        </button>
       </div>
       <button className="reign-ruler" onClick={() => open("Династия")}>
         <Portrait seed={c.ruler} />
@@ -613,6 +587,15 @@ export function ReignPanel({
           {w.pending.title}
         </button>
       )}
+      <section className="reign-counsel">
+        <h3>Советники</h3>
+        {(Object.keys(cabinet) as AdvisorRole[]).map((role) => (
+          <button key={role} className="quiet" onClick={() => consult(role)}>
+            <CourtPortrait index={cabinet[role].portrait} />
+            <span>{cabinet[role].office}</span>
+          </button>
+        ))}
+      </section>
       <div className="reign-projects">
         <div>
           <Icon name="build" />

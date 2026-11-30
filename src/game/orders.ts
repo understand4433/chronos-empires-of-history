@@ -7,7 +7,7 @@ export type ConcreteOrder = Extract<
 >;
 export interface OrderPlan {
   title: string;
-  command: ConcreteOrder;
+  command: ConcreteOrder | Extract<Command, { type: "event" }>;
   place?: string;
   effects: string[];
   risks: string[];
@@ -46,7 +46,7 @@ const inflected: Record<string, RegExp> = {
   mos: /москв[аыуое]/iu,
   nov: /новгород[ауе]?/iu,
 };
-function targetFor(w: World, text: string) {
+export function targetFor(w: World, text: string) {
   const words = normalize(text).match(/[а-яa-z0-9-]+/gu) ?? [];
   const states = Object.values(w.countries).filter(
     (c) => c.id !== w.opts.player && lands(w, c.id).length,
@@ -157,6 +157,26 @@ export function resolveOrder(w: World, text: string): OrderPlan {
   );
   const wording = location ? text.slice(0, location.index) : text;
   const t = normalize(wording);
+  if (/ганз|ганзей/iu.test(t))
+    throw Error(
+      "Ганзейский союз отсутствует как самостоятельная держава в кампании. Укажите действующего партнёра на атласе.",
+    );
+  if (/налогов.*реформ|реформ.*налог/iu.test(t)) {
+    const tax = /пониз|снизи|сократ|снижен/iu.test(t)
+      ? "taxdown"
+      : /повыс|увелич|повышен/iu.test(t)
+        ? "taxup"
+        : null;
+    if (!tax)
+      throw Error(
+        "Уточните направление налоговой реформы: повысить или снизить сборы.",
+      );
+    return describeOrder(w, { type: "decrees", ids: [tax], place: c.capital });
+  }
+  if (/кампани|поход/iu.test(t) && /военн|против/iu.test(t))
+    throw Error(
+      "Планирование похода как отдельная механика пока недоступно. В разделе дипломатии доступен пограничный спор с проверкой казны и договоров.",
+    );
   const matches = location
     ? lands(w, c.id).filter((p) =>
         [p.id, p.name, p.city].some(
@@ -169,6 +189,12 @@ export function resolveOrder(w: World, text: string): OrderPlan {
       "Укажите точное название своей провинции или города из атласа.",
     );
   const place = matches[0]?.id ?? c.capital;
+  if (/переговор.*(?:не соглаш|без подпис)/iu.test(t))
+    return describeOrder(w, {
+      type: "diplomacy",
+      target: targetFor(w, t).id,
+      action: "Посольство",
+    });
   if (/(?:^|[\s,.;])(?:не|или|без)(?:[\s,.;]|$)/iu.test(t))
     throw Error(
       "Переформулируйте в виде одного однозначного поручения без отрицаний или альтернатив.",
@@ -219,7 +245,7 @@ export function resolveOrder(w: World, text: string): OrderPlan {
   if (
     !diplomacy &&
     ids.length &&
-    !/(?:учред|откры|постро|пролож|основа|состав|осво|разви|расшир|сниз|повыс|увелич|погаси|пополни|укрепи|подготов)/iu.test(
+    !/(?:учред|созда|откры|постро|пролож|основа|состав|осво|разви|расшир|сниз|повыс|увелич|погаси|пополни|укрепи|подготов)/iu.test(
       t,
     )
   )

@@ -1,5 +1,5 @@
 import { apply } from "../src/game/engine.ts";
-import { resolveOrder } from "../src/game/orders.ts";
+import { prepareOrder } from "../src/game/narrative.ts";
 import { readUsage } from "./usage.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -149,11 +149,16 @@ const app = http.createServer(async (req, res) => {
           const w = db.load(id);
           if (w.rev !== rev)
             throw Error("Кампания обновилась. Повторите разбор.");
-          if (w.pending || w.turn?.status === "running")
+          if (w.turn?.status === "running")
             throw Error(
               "Сначала разрешите событие или завершите текущий период.",
             );
-          const draft = resolveOrder(w, text);
+          const draft = prepareOrder(w, text);
+          if (draft.command.type === "event")
+            return json({
+              ...draft,
+              forecast: "Ответ послов прозвучит после подтверждения.",
+            });
           const after = w.journal.length;
           apply(w, draft.command); // In-memory trial of the same command. SQLite is not written.
           return json({

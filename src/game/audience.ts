@@ -11,10 +11,12 @@ export const cabinet: Record<
     office: string;
     temperament: string;
     interest: string;
+    position: string;
     portrait: number;
   }
 > = {
   treasury: {
+    position: "Бюджетная осторожность",
     name: "Марфа Волкова",
     office: "Казначей",
     temperament: "Осмотрительна",
@@ -22,6 +24,7 @@ export const cabinet: Record<
     portrait: 0,
   },
   marshal: {
+    position: "Приоритет обороны",
     name: "Фёдор Ратников",
     office: "Военный советник",
     temperament: "Прямолинеен",
@@ -29,6 +32,7 @@ export const cabinet: Record<
     portrait: 1,
   },
   envoy: {
+    position: "Договоры и открытая торговля",
     name: "Андрей Лисов",
     office: "Посольский советник",
     temperament: "Терпелив",
@@ -36,6 +40,7 @@ export const cabinet: Record<
     portrait: 2,
   },
   commons: {
+    position: "Городское самоуправление",
     name: "Анна Городецкая",
     office: "Советница общин",
     temperament: "Настойчива",
@@ -43,6 +48,7 @@ export const cabinet: Record<
     portrait: 3,
   },
   scholar: {
+    position: "Вложения в просвещение",
     name: "Лаврентий Книжник",
     office: "Главный учёный",
     temperament: "Любознателен",
@@ -50,11 +56,8 @@ export const cabinet: Record<
     portrait: 4,
   },
 };
-export function audience(w: World, role: AdvisorRole) {
-  const c = w.countries[w.opts.player],
-    p = w.provinces[c.capital],
-    balance = plan(w, c),
-    me = cabinet[role];
+export function courtIdentity(w: World, role: AdvisorRole) {
+  const c = w.countries[w.opts.player];
   const roster: Record<AdvisorRole, string[]> = {
     treasury: ["Марфа Волкова", "Варвара Сомова", "Елена Казарина"],
     marshal: ["Фёдор Ратников", "Михаил Зубов", "Иван Корнев"],
@@ -64,6 +67,19 @@ export function audience(w: World, role: AdvisorRole) {
   };
   const seat = c.reignStarted ?? c.ruler;
   const name = roster[role][c.ruler % roster[role].length];
+  return {
+    name,
+    seat,
+    office: cabinet[role].office,
+    portrait: cabinet[role].portrait,
+  };
+}
+export function audience(w: World, role: AdvisorRole) {
+  const c = w.countries[w.opts.player],
+    p = w.provinces[c.capital],
+    balance = plan(w, c),
+    me = cabinet[role];
+  const { seat, name } = courtIdentity(w, role);
   const previous =
     w.audiences?.filter(
       (x) =>
@@ -73,26 +89,41 @@ export function audience(w: World, role: AdvisorRole) {
     ) ?? [];
   const trust = Math.min(
     100,
-    Math.max(0, 50 + previous.reduce((n, x) => n + (x.accepted ? 7 : -4), 0)),
+    Math.max(
+      0,
+      50 +
+        previous.reduce((n, x) => n + (x.accepted ? 7 : -4), 0) +
+        (w.scenes ?? [])
+          .filter(
+            (entry) =>
+              entry.actor === c.id &&
+              entry.role === role &&
+              entry.tenure === seat,
+          )
+          .reduce((sum, entry) => sum + (entry.standing ?? 0), 0),
+    ),
   );
   const wars = w.wars.filter((t) => [t.a, t.b].includes(c.id)).length;
   const grain = c.market.goods.grain;
-  const target = Object.values(w.countries)
-    .filter(
-      (o) =>
-        o.id !== c.id &&
-        lands(w, o.id).length &&
-        !w.wars.some(
-          (t) => [t.a, t.b].includes(c.id) && [t.a, t.b].includes(o.id),
-        ) &&
-        !w.treaties.some(
-          (t) =>
-            t.kind === "Торговля" &&
-            [t.a, t.b].includes(c.id) &&
-            [t.a, t.b].includes(o.id),
-        ),
-    )
-    .sort((a, b) => relation(w, c.id, b.id) - relation(w, c.id, a.id))[0];
+  const target =
+    role !== "envoy"
+      ? undefined
+      : Object.values(w.countries)
+          .filter(
+            (o) =>
+              o.id !== c.id &&
+              lands(w, o.id).length &&
+              !w.wars.some(
+                (t) => [t.a, t.b].includes(c.id) && [t.a, t.b].includes(o.id),
+              ) &&
+              !w.treaties.some(
+                (t) =>
+                  t.kind === "Торговля" &&
+                  [t.a, t.b].includes(c.id) &&
+                  [t.a, t.b].includes(o.id),
+              ),
+          )
+          .sort((a, b) => relation(w, c.id, b.id) - relation(w, c.id, a.id))[0];
   const narrations = {
     treasury:
       "Годовой баланс " +
@@ -171,8 +202,27 @@ export function audience(w: World, role: AdvisorRole) {
       ? restriction(w, c, agendas[role][0], c.capital)
       : "Посольству нужны 300 ₽ и действующий партнёр.";
   const context = previous.at(-1);
+  const opposition =
+    role !== "treasury" && order && order.upfront > 0
+      ? (() => {
+          const { name, office, portrait } = courtIdentity(w, "treasury");
+          const left = c.cash - order.upfront;
+          const text =
+            left < c.baseCost / 6
+              ? "Я возражаю. После аванса средств останется меньше двух месяцев базовых расходов."
+              : "Аванс покроем. В казне останется " +
+                fmt(left) +
+                " ₽, позднее предстоит доплатить " +
+                fmt(order.remaining) +
+                " ₽.";
+          return { name, office, portrait, text };
+        })()
+      : undefined;
   const speech =
     narrations[role] +
+    (trust < 40
+      ? " Прежде чем рекомендовать новые расходы, я хотел бы увидеть исполнение прежнего решения."
+      : "") +
     (context
       ? " Прошлый ответ — " +
         (context.accepted
@@ -185,6 +235,7 @@ export function audience(w: World, role: AdvisorRole) {
     seat,
     trust,
     speech,
+    opposition,
     order,
     blocked: blocked || "На этот месяц подходящих указов нет.",
   };

@@ -13,7 +13,7 @@ import {
 } from "./game/catalog.ts";
 import { metric } from "./game/world.ts";
 import { turnView } from "./game/turn.ts";
-import type { World, Command } from "./game/model.ts";
+import type { World, Command, AdvisorRole } from "./game/model.ts";
 import {
   Menu,
   Setup,
@@ -87,6 +87,9 @@ function App() {
     [section, setSection] = useState("История"),
     [storyFocus, setStoryFocus] = useState(0),
     [storyReport, setStoryReport] = useState(0),
+    [showCourt, setShowCourt] = useState(true),
+    [counselRole, setCounselRole] = useState<AdvisorRole>("treasury"),
+    [counselFocus, setCounselFocus] = useState(0),
     [selected, pick] = useState("nov0"),
     [secret, setSecret] = useState(""),
     [busy, setBusy] = useState(false),
@@ -145,6 +148,8 @@ function App() {
     setModal("");
     setSection("История");
     setStoryFocus(0);
+    setCounselRole("treasury");
+    setCounselFocus(0);
     pick(world.countries[world.opts.player].capital);
     autoBeforeEvent.current = false;
     setAuto(false);
@@ -446,7 +451,7 @@ function App() {
           <div
             className={
               "gamebody story-shell" +
-              (section === "История" ? " has-reign" : "")
+              (section === "История" && showCourt ? " has-reign" : "")
             }
           >
             <aside
@@ -500,6 +505,9 @@ function App() {
                   run={run}
                   busy={busy}
                   focus={storyFocus}
+                  advisor={counselRole}
+                  selectAdvisor={setCounselRole}
+                  counselFocus={counselFocus}
                   prefs={init.prefs}
                   secret={secret}
                   notify={notify}
@@ -548,11 +556,30 @@ function App() {
                 </div>
               )}
             </div>
-            {section === "История" && (
-              <ReignPanel w={w} open={open} pending={focusStory} />
+            {section === "История" && showCourt && (
+              <ReignPanel
+                w={w}
+                open={open}
+                pending={focusStory}
+                collapse={() => setShowCourt(false)}
+                consult={(role) => {
+                  setCounselRole(role);
+                  setCounselFocus((n) => n + 1);
+                }}
+              />
             )}
           </div>
           <footer className="turnbar story-turnbar">
+            {section === "История" && !showCourt && (
+              <button
+                className="court-restore iconbtn"
+                aria-label="Развернуть двор"
+                title="Развернуть двор"
+                onClick={() => setShowCourt(true)}
+              >
+                <Icon name="crown" />
+              </button>
+            )}
             <button
               className="mobile-nav iconbtn"
               aria-label="Разделы державы"
@@ -603,6 +630,32 @@ function App() {
               </div>
             )}
             <div className="time-controls">
+              {!w.pending &&
+                w.at < w.opts.endYear * 12 &&
+                lands(w, c.id).length > 0 && (
+                  <button
+                    className="iconbtn fast-story"
+                    aria-label="До события или конца хода"
+                    title="До события или конца хода"
+                    disabled={
+                      busy || (!canContinue && (months < 1 || months > 1200))
+                    }
+                    onClick={() =>
+                      void run(
+                        canContinue
+                          ? { type: "turn", action: "continue", step: 1200 }
+                          : {
+                              type: "turn",
+                              action: "start",
+                              months,
+                              step: 1200,
+                            },
+                      )
+                    }
+                  >
+                    <Icon name="arrow" size={16} />
+                  </button>
+                )}
               <select
                 aria-label="Длительность хода"
                 value={term}

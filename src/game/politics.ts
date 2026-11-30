@@ -162,7 +162,7 @@ export function transfer(w: World, place: string, to: string) {
 }
 const realmCulture = (w: World, c: Country) => w.provinces[c.capital].culture;
 
-function foundState(w: World, from: Country, p: Province) {
+export function foundState(w: World, from: Country, p: Province) {
   const baseId = "state-" + p.id + "-" + w.at;
   let id = baseId,
     suffix = 2;
@@ -553,97 +553,6 @@ export function finishWar(
     "diplomacy",
     [a, b],
   );
-}
-export function resolve(w: World, choice: 0 | 1) {
-  const e = w.pending;
-  if (!e) throw Error("Нет решения на рассмотрении");
-  const c = w.countries[w.opts.player];
-  if (e.kind === "fair") {
-    if (choice === 0) {
-      money(w, c, 800);
-      c.trade = clamp(c.trade + 4);
-      c.authority = clamp(c.authority + 2);
-    } else c.stability = clamp(c.stability + 1);
-  } else if (e.kind === "charter") {
-    if (choice === 0) {
-      c.authority = clamp(c.authority - 3);
-      c.stability = clamp(c.stability + 6);
-      c.trade = clamp(c.trade + 2);
-    } else {
-      c.authority = clamp(c.authority + 3);
-      c.stability = clamp(c.stability - 3);
-    }
-  } else if (e.kind === "border") {
-    if (choice === 0) {
-      const war = w.wars.find((t) => pair(t.a, t.b) === pair(c.id, e.target!));
-      if (war) finishWar(w, war, false);
-      c.authority = clamp(c.authority - 4);
-    } else c.authority = clamp(c.authority + 2);
-  } else if (e.kind === "offer") {
-    const other = w.countries[e.target!];
-    if (
-      choice === 0 &&
-      !w.treaties.some(
-        (t) => t.kind === "Торговля" && pair(t.a, t.b) === pair(c.id, other.id),
-      )
-    ) {
-      w.treaties.push({ a: other.id, b: c.id, kind: "Торговля", at: w.at });
-      w.relations[pair(c.id, other.id)] = clamp(
-        relation(w, c.id, other.id) + 8,
-        -100,
-        100,
-      );
-    }
-    if (choice === 1) (w.declinedTrade ??= {})[other.id] = w.at;
-  } else if (e.kind === "peace") {
-    const war = w.wars.find((t) => pair(t.a, t.b) === pair(c.id, e.target!));
-    if (war) finishWar(w, war, choice === 0);
-  } else if (e.kind === "harvest" || e.kind === "petition") {
-    if (choice === 0) {
-      money(w, c, 450);
-      c.stability = clamp(c.stability + 4);
-      for (const p of lands(w, c.id)) p.grain += 8;
-    } else c.stability = clamp(c.stability - 3);
-  } else if (e.kind === "succession") {
-    if (choice === 0) {
-      money(w, c, 600);
-      c.authority = clamp(c.authority + 8);
-    } else c.stability = clamp(c.stability - 4);
-  } else if (e.kind === "default") {
-    if (choice === 0) {
-      c.tax = clamp(c.tax + 0.1, 0.5, 1.6);
-      c.stability = clamp(c.stability - 3);
-    } else for (const p of c.projects) p.paused = true;
-  } else if (e.kind === "discovery") {
-    if (choice === 0) {
-      money(w, c, 350);
-      c.knowledge += 4;
-    } else c.authority = clamp(c.authority + 1);
-  }
-  log(
-    w,
-    c.id,
-    "Решение совета: " + e.title + " · " + eventChoices(e.kind)[choice] + ".",
-    e.target ? "diplomacy" : undefined,
-    e.target ? [c.id, e.target] : undefined,
-  );
-  w.pending = null;
-}
-export function eventChoices(kind: string) {
-  return (
-    {
-      fair: ["Учредить ярмарку · 800 ₽", "Оставить местные торги"],
-      charter: ["Утвердить грамоту", "Сохранить полномочия"],
-      border: ["Договориться о перемирии", "Отстаивать границу"],
-      offer: ["Подписать торговую грамоту", "Отказать послам"],
-      harvest: ["Выдать зерно · 450 ₽", "Сохранить запасы"],
-      petition: ["Помочь общинам · 450 ₽", "Отклонить прошение"],
-      succession: ["Созвать совет · 600 ₽", "Утвердить власть"],
-      default: ["Повысить сборы", "Приостановить стройки"],
-      peace: ["Утвердить условия", "Сохранить границы"],
-      discovery: ["Поддержать учёных · 350 ₽", "Огласить открытие"],
-    } as Record<string, string[]>
-  )[kind];
 }
 export function agent(w: World, c: Country) {
   const provinces = lands(w, c.id);

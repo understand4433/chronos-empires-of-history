@@ -263,6 +263,26 @@ export const advisorRoles = [
   "scholar",
 ] as const;
 export type AdvisorRole = (typeof advisorRoles)[number];
+export const sceneCategories = [
+  "Внутренняя политика",
+  "Экономика",
+  "Дипломатия",
+  "Военное дело",
+  "Династия",
+  "Религия",
+  "Наука и образование",
+  "Социальный конфликт",
+  "Государственный кризис",
+  "Международное событие",
+  "Восстание",
+] as const;
+export type SceneCategory = (typeof sceneCategories)[number];
+const spokenLine = z.object({
+  name: word,
+  office: word,
+  portrait: pos.int().max(5).optional(),
+  text: z.string().min(1).max(1800),
+});
 export const schema = z.object({
   version: z.literal(2),
   id,
@@ -304,11 +324,36 @@ export const schema = z.object({
         tenure: pos.int().optional(),
         input: z.string().max(800),
         counsel: z.string().max(1600),
+        opposition: spokenLine.optional(),
         result: z.string().max(1600),
         accepted: z.boolean(),
       }),
     )
     .optional(),
+  scenes: z
+    .array(
+      z.object({
+        at: n.int(),
+        actor: id,
+        before: pos.int(),
+        after: pos.int(),
+        title: word,
+        place: word,
+        category: z.enum(sceneCategories),
+        question: z.string().max(700),
+        input: z.string().max(800).optional(),
+        lines: z.array(spokenLine).max(6),
+        choice: word,
+        reaction: spokenLine,
+        changes: z.array(z.string().max(320)),
+        role: z.enum(advisorRoles).optional(),
+        tenure: pos.int().optional(),
+        standing: n.int().min(-5).max(5).optional(),
+        continued: z.boolean(),
+      }),
+    )
+    .optional(),
+  sceneCooldown: z.record(id, n.int()).optional(),
   history: z.record(id, z.array(metric)),
   annual: z.record(id, z.record(z.string().regex(/^\d{4}$/), ledger)),
   treaties: z.array(
@@ -351,10 +396,15 @@ export const schema = z.object({
         "fair",
         "charter",
         "border",
+        "clerical",
+        "relief",
+        "unrest",
       ]),
       title: word,
       body: word,
       target: id.optional(),
+      place: id.optional(),
+      stage: z.enum(["council", "privileges"]).optional(),
     })
     .nullable(),
   remaining: pos.int(),
@@ -409,7 +459,7 @@ export const command = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("event"),
-    choice: z.union([z.literal(0), z.literal(1)]),
+    choice: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
   }),
   z.object({
     type: z.literal("project"),

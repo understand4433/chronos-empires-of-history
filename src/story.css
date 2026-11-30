@@ -920,3 +920,245 @@
   background: #35281ff5;
   border-color: #bf9464;
 }
+
+.narrative-event {
+  background:
+    radial-gradient(ellipse at 5% 10%, #593c2b78, transparent 55%), #29211a;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-left: 2px solid #c1925c;
+}
+.narrative-caption,
+.dialogue-byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.75rem;
+}
+.narrative-caption {
+  justify-content: space-between;
+  color: #dbb480;
+  font-size: 0.77rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 1px solid #614733;
+  padding-bottom: 0.6rem;
+}
+.narrative-caption b {
+  margin: 0 0.25rem;
+  color: #a07852;
+}
+.narrative-heading {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  margin: 0.9rem 0 1rem;
+}
+.narrative-heading .court-portrait {
+  width: clamp(4.3rem, 8vw, 7.5rem);
+  box-shadow: 0 0.45rem 1.2rem #080604a0;
+}
+.narrative-heading h2 {
+  font:
+    600 clamp(2rem, 4vw, 3.55rem)/0.97 Atlas,
+    Georgia,
+    serif;
+  margin: 0.32rem 0 0.48rem;
+  color: #fae5c8;
+}
+.narrative-heading strong {
+  display: block;
+  font-weight: 600;
+  color: #f0cf9e;
+}
+.narrative-heading small,
+.dialogue-byline small,
+.scene-receipt header small,
+.scene-answer small,
+.scene-thread {
+  color: #d4ad7e;
+  font-size: 0.78rem;
+}
+.scene-premise {
+  font-size: 1rem;
+  color: #ebd6bc;
+  margin: 0.7rem 0;
+}
+.dialogue-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.7rem;
+  align-items: start;
+  padding: 0.7rem 0;
+}
+.dialogue-line + .dialogue-line {
+  border-top: 1px solid #5c4431;
+}
+.dialogue-line .court-portrait {
+  width: 2.7rem;
+}
+.dialogue-line p {
+  margin: 0.3rem 0 0;
+  color: #f0e2cf;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.dialogue-byline strong {
+  font:
+    600 1.12rem Atlas,
+    Georgia,
+    serif;
+  color: #f4cf9c;
+}
+.court-silhouette {
+  display: inline-grid;
+  place-items: center;
+  background: #37281f;
+  color: #b48961;
+}
+.narrative-lines {
+  border-block: 1px solid #6e4f36;
+  padding: 0 0.4rem;
+  margin: 0.75rem 0;
+}
+.narrative-actions h3 {
+  font:
+    600 1.4rem Atlas,
+    Georgia,
+    serif;
+  margin: 1.05rem 0 0.4rem;
+  color: #eed4ad;
+}
+.narrative-actions .scene-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-bottom: 0.85rem;
+}
+.narrative-actions .scene-choices button {
+  padding: 0.65rem 0.75rem;
+  min-width: 0;
+}
+.narrative-actions .scene-choices small {
+  line-height: 1.28;
+}
+.choice-blocked {
+  color: #ffe5a9;
+}
+.scene-receipt {
+  margin: 0.65rem 0 0.85rem;
+  padding: 0.8rem 0.9rem;
+  background: #2b221b;
+  border-left: 2px solid #906a44;
+  border-top: 1px solid #5a4130;
+}
+.scene-receipt h3 {
+  margin: 0.12rem 0 0.3rem;
+  font:
+    600 1.48rem Atlas,
+    Georgia,
+    serif;
+  color: #f3dbc0;
+}
+.scene-receipt details {
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.65rem;
+  border-color: #5a4432;
+  background: #201914;
+}
+.scene-receipt .scene-answer {
+  padding: 0.4rem 0 0.55rem;
+  border-bottom: 1px solid #56402e;
+}
+.scene-answer p {
+  margin: 0.1rem 0 0;
+  font-weight: 600;
+  color: #f0dec4;
+}
+.scene-measures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.2rem 0 0.35rem;
+}
+.scene-measures span {
+  font-size: 0.76rem;
+  color: #e0d6a7;
+  border: 1px solid #666248;
+  padding: 0.15rem 0.4rem;
+}
+.reign-label .iconbtn {
+  margin-left: auto;
+  min-height: 1.8rem;
+  padding: 0.15rem;
+}
+.reign-counsel {
+  margin-bottom: 0.9rem;
+  border-bottom: 1px solid #4d3c2e;
+  padding-bottom: 0.6rem;
+}
+.reign-counsel h3 {
+  font:
+    600 1.35rem Atlas,
+    Georgia,
+    serif;
+  margin: 0 0 0.32rem;
+  color: #e2c090;
+}
+.reign-counsel button {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 1.85rem;
+  text-align: left;
+  font-size: 0.76rem;
+  padding: 0.22rem 0.3rem;
+}
+.reign-counsel .court-portrait {
+  width: 1.6rem;
+}
+.court-restore,
+.fast-story {
+  color: #e2bb84;
+}
+.council-reply {
+  border-left: 2px solid #a38358;
+  color: #e2c9a8;
+  margin: 0.6rem 0;
+  padding: 0.05rem 0.6rem;
+}
+@media (max-width: 930px) {
+  .story-turnbar .court-restore {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .narrative-actions .scene-choices {
+    grid-template-columns: 1fr;
+  }
+  .narrative-heading {
+    gap: 0.7rem;
+  }
+  .narrative-heading h2 {
+    font-size: 2rem;
+  }
+  .narrative-heading .court-portrait {
+    width: 3.6rem;
+  }
+  .story-turnbar .fast-story {
+    display: none;
+  }
+}
+
+.scene-lead-quote {
+  font:
+    600 clamp(1.15rem, 2vw, 1.6rem)/1.25 Atlas,
+    Georgia,
+    serif;
+  color: #f3d8ae;
+  margin: 0.85rem 0;
+}
+.narrative-actions .scene-choices .gold small {
+  color: #543b21;
+}
+.dispatch-changes {
+  color: #dfbb8c !important;
+}
