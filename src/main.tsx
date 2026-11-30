@@ -14,24 +14,26 @@ import {
 import { metric } from "./game/world.ts";
 import { turnView } from "./game/turn.ts";
 import type { World, Command, AdvisorRole } from "./game/model.ts";
-import {
-  Menu,
-  Setup,
-  Settings,
-  Archive,
-  Mods,
-  Encyclopedia,
-  Scenario,
-} from "./ui/Menu.tsx";
+import { Menu, Settings, Archive, Mods, Encyclopedia } from "./ui/Menu.tsx";
 import { Atlas } from "./ui/Atlas.tsx";
 import { Management } from "./ui/Management.tsx";
 import type { Template } from "./ui/Management.tsx";
 import { Story, ReignPanel } from "./ui/Story.tsx";
+import { campaignDate, PeterCodex, PeterStory } from "./ui/PeterStory.tsx";
+import { eraAt } from "./game/history1705.ts";
 import { Governance } from "./ui/Governance.tsx";
 import { api, Icon, Modal, Rose, Seal, native } from "./ui/shared.tsx";
 import type { Slot, Init, Prefs } from "./ui/shared.tsx";
 import "./style.css";
 import "./story.css";
+import "./peter.css";
+const peterNav = [
+  ["История", "scroll"],
+  ["Атлас", "compass"],
+  ["Летопись", "book"],
+  ["Кодекс", "book"],
+  ["Настройки", "gear"],
+];
 const duration = (n: number): string =>
   n > 12 && n % 12 !== 0
     ? duration(n - (n % 12)) + " " + duration(n % 12)
@@ -85,6 +87,7 @@ function App() {
     [w, setW] = useState<World | null>(null),
     [modal, setModal] = useState(""),
     [section, setSection] = useState("История"),
+    [detail, setDetail] = useState("Паспорт державы"),
     [storyFocus, setStoryFocus] = useState(0),
     [storyReport, setStoryReport] = useState(0),
     [showCourt, setShowCourt] = useState(true),
@@ -147,6 +150,7 @@ function App() {
     setW(world);
     setModal("");
     setSection("История");
+    setTerm(world.campaign === "peter" ? "3" : "12");
     setStoryFocus(0);
     setCounselRole("treasury");
     setCounselFocus(0);
@@ -172,6 +176,11 @@ function App() {
       }
   }
   function open(s: string) {
+    if (w?.campaign === "peter" && !peterNav.some(([name]) => name === s)) {
+      setDetail(s === "Государство" ? "Паспорт державы" : s);
+      void openModal("Сведения державы");
+      return;
+    }
     setSection(s);
     setNav(false);
   }
@@ -335,6 +344,13 @@ function App() {
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
   }, [w, modal]);
+  const peter = w?.campaign === "peter";
+  useEffect(() => {
+    document.body.dataset.campaign = peter ? "peter" : "";
+    return () => {
+      delete document.body.dataset.campaign;
+    };
+  }, [peter]);
   const c = w?.countries[w.opts.player],
     m = w && c ? metric(w, c) : null,
     r = c?.people[c.ruler],
@@ -391,15 +407,25 @@ function App() {
       {!w || !c || !m || !r ? (
         <Menu
           show={openModal}
+          newGame={() =>
+            void job(async () => enter(await api<World>("new-peter", {})))
+          }
+          busy={busy}
           latest={latest}
           load={() => latest && void loadSlot(latest)}
         />
       ) : (
-        <main className="game story-game" aria-busy={busy}>
+        <main
+          className={
+            "game story-game" +
+            (peter ? " peter-game era-" + eraAt(w.at)?.id : "")
+          }
+          aria-busy={busy}
+        >
           <header className="mast story-mast">
             <div className="brand">
               <Rose size={33} />
-              <span>Chronos</span>
+              <span>{peter ? c.name : "Chronos"}</span>
             </div>
             <div className="story-status">
               <button
@@ -409,7 +435,7 @@ function App() {
                 <Icon name="clock" />
                 <span>
                   <small>Дата</small>
-                  <strong>{date(w.at)}</strong>
+                  <strong>{campaignDate(w)}</strong>
                 </span>
               </button>
               <button
@@ -458,54 +484,89 @@ function App() {
           <div
             className={
               "gamebody story-shell" +
-              (section === "История" && showCourt ? " has-reign" : "")
+              (!peter && section === "История" && showCourt ? " has-reign" : "")
             }
           >
-            <aside
-              className={"sidebar story-nav" + (nav ? " expanded" : "")}
-              aria-label="Основные разделы"
-            >
-              <div className="nav-realm">
-                <Seal
-                  color={realmColor(c)}
-                  symbol={c.insignia?.symbol}
-                  pattern={c.insignia?.pattern}
-                />
-                <span>{c.name}</span>
-              </div>
-              {[
-                ["История", "scroll"],
-                ["Атлас", "compass"],
-                ["Государство", "crown"],
-                ["Летопись", "book"],
-                ["Настройки", "gear"],
-              ].map(([name, icon]) => {
-                const current =
-                  name === "Государство"
-                    ? !["История", "Атлас", "Летопись"].includes(section)
-                    : section === name;
-                return (
+            {peter ? (
+              <nav className="peter-nav" aria-label="Основные разделы">
+                {peterNav.map(([name, icon]) => (
                   <button
                     key={name}
-                    className={"navitem" + (current ? " on" : "")}
-                    aria-current={current ? "page" : undefined}
+                    aria-current={section === name ? "page" : undefined}
                     onClick={() =>
-                      name === "Настройки"
-                        ? openModal("Меню кампании")
-                        : open(name)
+                      name === "Настройки" ? void openModal(name) : open(name)
                     }
                   >
-                    <Icon name={icon} />
+                    <Icon name={icon} size={17} />
                     {name}
                   </button>
-                );
-              })}
-              <div className="nav-era">
-                <span></span>Кампания 1400
-              </div>
-            </aside>
+                ))}
+              </nav>
+            ) : (
+              <aside
+                className={"sidebar story-nav" + (nav ? " expanded" : "")}
+                aria-label="Основные разделы"
+              >
+                <div className="nav-realm">
+                  <Seal
+                    color={realmColor(c)}
+                    symbol={c.insignia?.symbol}
+                    pattern={c.insignia?.pattern}
+                  />
+                  <span>{c.name}</span>
+                </div>
+                {[
+                  ["История", "scroll"],
+                  ["Атлас", "compass"],
+                  ["Государство", "crown"],
+                  ["Летопись", "book"],
+                  ["Настройки", "gear"],
+                ].map(([name, icon]) => {
+                  const current =
+                    name === "Государство"
+                      ? !["История", "Атлас", "Летопись"].includes(section)
+                      : section === name;
+                  return (
+                    <button
+                      key={name}
+                      className={"navitem" + (current ? " on" : "")}
+                      aria-current={current ? "page" : undefined}
+                      onClick={() =>
+                        name === "Настройки"
+                          ? openModal("Меню кампании")
+                          : open(name)
+                      }
+                    >
+                      <Icon name={icon} />
+                      {name}
+                    </button>
+                  );
+                })}
+                <div className="nav-era">
+                  <span></span>Кампания 1400
+                </div>
+              </aside>
+            )}
             <div className="centerpane story-center">
-              {section === "История" ? (
+              {section === "История" && peter ? (
+                <PeterStory
+                  key={w.id + w.opts.player}
+                  w={w}
+                  run={run}
+                  busy={busy}
+                  focus={storyFocus}
+                  prefs={init.prefs}
+                  secret={secret}
+                  notify={notify}
+                  open={open}
+                  report={(index) => {
+                    setStoryReport(index);
+                    void openModal("Доклад");
+                  }}
+                />
+              ) : section === "Кодекс" && peter ? (
+                <PeterCodex w={w} open={open} />
+              ) : section === "История" ? (
                 <Story
                   key={w.id + w.opts.player}
                   w={w}
@@ -563,7 +624,7 @@ function App() {
                 </div>
               )}
             </div>
-            {section === "История" && showCourt && (
+            {!peter && section === "История" && showCourt && (
               <ReignPanel
                 w={w}
                 open={open}
@@ -577,7 +638,7 @@ function App() {
             )}
           </div>
           <footer className="turnbar story-turnbar">
-            {section === "История" && !showCourt && (
+            {!peter && section === "История" && !showCourt && (
               <button
                 className="court-restore iconbtn"
                 aria-label="Развернуть двор"
@@ -587,14 +648,16 @@ function App() {
                 <Icon name="crown" />
               </button>
             )}
-            <button
-              className="mobile-nav iconbtn"
-              aria-label="Разделы державы"
-              onClick={() => setNav(!nav)}
-            >
-              <Icon name="menu" />
-            </button>
-            {v && (
+            {!peter && (
+              <button
+                className="mobile-nav iconbtn"
+                aria-label="Разделы державы"
+                onClick={() => setNav(!nav)}
+              >
+                <Icon name="menu" />
+              </button>
+            )}
+            {v && (!peter || canContinue) && (
               <div className="turn-progress" role="status">
                 <div className="turn-progress-head">
                   <small>ПЕРИОД ХОДА</small>
@@ -637,7 +700,8 @@ function App() {
               </div>
             )}
             <div className="time-controls">
-              {!w.pending &&
+              {!peter &&
+                !w.pending &&
                 w.at < w.opts.endYear * 12 &&
                 lands(w, c.id).length > 0 && (
                   <button
@@ -663,24 +727,28 @@ function App() {
                     <Icon name="arrow" size={16} />
                   </button>
                 )}
-              <select
-                aria-label="Длительность хода"
-                value={term}
-                onChange={(e) => setTerm(e.target.value)}
-                disabled={canContinue}
-                title={
-                  canContinue
-                    ? "Сначала продолжите или завершите текущий период"
-                    : undefined
-                }
-              >
-                {terms.map((n) => (
-                  <option value={n} key={n}>
-                    {duration(n)}
-                  </option>
-                ))}
-                <option value="custom">Свой период</option>
-              </select>
+              {(!peter || !w.pending) && (
+                <select
+                  aria-label="Длительность хода"
+                  value={term}
+                  onChange={(e) => setTerm(e.target.value)}
+                  disabled={canContinue}
+                  title={
+                    canContinue
+                      ? "Сначала продолжите или завершите текущий период"
+                      : undefined
+                  }
+                >
+                  {terms
+                    .filter((n) => !peter || n <= 12)
+                    .map((n) => (
+                      <option value={n} key={n}>
+                        {duration(n)}
+                      </option>
+                    ))}
+                  {!peter && <option value="custom">Свой период</option>}
+                </select>
+              )}
               {term === "custom" && (
                 <input
                   aria-label="Число месяцев"
@@ -692,19 +760,21 @@ function App() {
                   disabled={canContinue}
                 />
               )}
-              <button
-                className={"iconbtn " + (auto ? "on" : "")}
-                aria-label={auto ? "Пауза" : "Автоход"}
-                title={auto ? "Пауза" : "Автоход каждые 2 секунды"}
-                disabled={!!w.pending || months < 1 || months > 1200}
-                onClick={() => {
-                  const next = !auto;
-                  setAuto(next);
-                  autoBeforeEvent.current = next;
-                }}
-              >
-                <Icon name={auto ? "pause" : "play"} size={15} />
-              </button>
+              {!peter && (
+                <button
+                  className={"iconbtn " + (auto ? "on" : "")}
+                  aria-label={auto ? "Пауза" : "Автоход"}
+                  title={auto ? "Пауза" : "Автоход каждые 2 секунды"}
+                  disabled={!!w.pending || months < 1 || months > 1200}
+                  onClick={() => {
+                    const next = !auto;
+                    setAuto(next);
+                    autoBeforeEvent.current = next;
+                  }}
+                >
+                  <Icon name={auto ? "pause" : "play"} size={15} />
+                </button>
+              )}
               <button
                 className="gold next"
                 disabled={
@@ -713,7 +783,11 @@ function App() {
                 }
                 onClick={() =>
                   w.pending
-                    ? focusStory()
+                    ? peter && section === "История"
+                      ? document
+                          .querySelector(".scene-choices")
+                          ?.scrollIntoView({ block: "nearest" })
+                      : focusStory()
                     : canContinue
                       ? startScreen({
                           type: "turn",
@@ -740,28 +814,31 @@ function App() {
                       ? "Итоги кампании"
                       : !lands(w, c.id).length
                         ? "Выбрать державу"
-                        : "Завершить ход"}
+                        : peter
+                          ? "Продвинуть время"
+                          : "Завершить ход"}
                 <Icon name="arrow" />
               </button>
             </div>
           </footer>
         </main>
       )}
-      {["Новая кампания", "Песочница"].includes(modal) && (
-        <Setup
-          sandbox={modal === "Песочница"}
-          initialDifficulty={init.prefs.difficulty}
-          close={close}
-          busy={busy}
-          create={(o) =>
-            job(async () => {
-              enter(await api<World>("new", o));
-            })
-          }
-        />
-      )}
-      {modal === "Исторические сценарии" && (
-        <Scenario start={() => setModal("Новая кампания")} close={close} />
+      {modal === "Сведения державы" && w && (
+        <Modal title={detail} close={close} wide>
+          <Management
+            key={w.id + w.opts.player + detail}
+            w={w}
+            section={detail === "Паспорт державы" ? "Государство" : detail}
+            selected={selected}
+            pick={pick}
+            run={run}
+            open={open}
+            prefs={init.prefs}
+            secret={secret}
+            templates={mods}
+            notify={notify}
+          />
+        </Modal>
       )}
       {modal === "Настройки" && (
         <Settings

@@ -136,6 +136,8 @@ const app = http.createServer(async (req, res) => {
           db.setPref("mods", mods);
           return json(mods);
         }
+        case "new-peter":
+          return json(db.newPeter(db.pref("settings", defaults).difficulty));
         case "new":
           return json(db.newCampaign(b));
         case "order-preview": {

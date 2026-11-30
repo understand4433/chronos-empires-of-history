@@ -29,6 +29,7 @@ export const options = z.object({
 const person = z.object({
   spouse: z.object({ country: id, index: pos.int() }).nullable().default(null),
   name: word,
+  historical: id.optional(),
   house: word,
   born: n.int(),
   died: n.int().nullable(),
@@ -289,6 +290,7 @@ export const sceneFormats = [
 ] as const;
 export type SceneFormat = (typeof sceneFormats)[number];
 const spokenLine = z.object({
+  figure: id.optional(),
   cue: word.optional(),
   role: z.enum(advisorRoles).optional(),
   position: word.optional(),
@@ -300,6 +302,7 @@ const spokenLine = z.object({
 export const schema = z.object({
   version: z.literal(2),
   id,
+  campaign: z.literal("peter").optional(),
   rev: pos.int(),
   opts: options,
   at: pos.int(),
@@ -379,6 +382,10 @@ export const schema = z.object({
     )
     .optional(),
   sceneCooldown: z.record(id, n.int()).optional(),
+  courtMemory: z.record(id, n.int().min(-50).max(50)).optional(),
+  acts: z
+    .array(z.object({ actor: id, at: pos.int(), id, title: word }))
+    .optional(),
   sceneQueue: z
     .array(
       z.object({
@@ -418,7 +425,14 @@ export const schema = z.object({
     .record(z.string().regex(/^[a-z0-9_-]{1,80}:[a-z0-9_-]{1,80}$/), n.int())
     .optional(),
   wars: z.array(
-    z.object({ a: id, b: id, start: n.int(), claim: id, score: n }),
+    z.object({
+      a: id,
+      b: id,
+      start: n.int(),
+      claim: id,
+      score: n,
+      history: z.literal("northern-war").optional(),
+    }),
   ),
   pending: z
     .object({

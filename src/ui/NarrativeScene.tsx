@@ -1,3 +1,4 @@
+import { figure } from "../game/history1705.ts";
 import type { SceneFormat, World } from "../game/model.ts";
 import { date, fmt } from "../game/catalog.ts";
 import { sceneView } from "../game/narrative.ts";
@@ -6,7 +7,22 @@ import { Counsel } from "./Counsel.tsx";
 import { Icon } from "./shared.tsx";
 import type { Prefs, Run } from "./shared.tsx";
 
-export function CourtPortrait({ index }: { index?: number }) {
+export function CourtPortrait({
+  index,
+  figureId,
+}: {
+  index?: number;
+  figureId?: string;
+}) {
+  const historical = figure(figureId);
+  if (historical?.portrait)
+    return (
+      <img
+        src={"/portraits/" + historical.portrait + ".jpg"}
+        className="court-portrait historical-portrait"
+        alt={historical.name}
+      />
+    );
   if (index === undefined)
     return (
       <span className="court-portrait court-silhouette" aria-hidden="true">
@@ -34,7 +50,7 @@ type SceneRecord = NonNullable<World["scenes"]>[number];
 export function DialogueLine({ line }: { line: SceneRecord["reaction"] }) {
   return (
     <div className="dialogue-line">
-      <CourtPortrait index={line.portrait} />
+      <CourtPortrait index={line.portrait} figureId={line.figure} />
       <div>
         <div className="dialogue-byline">
           <strong>{line.name}</strong>
@@ -128,7 +144,9 @@ export function PendingScene({
         <span>{scene.category}</span>
       </div>
       <header className="narrative-heading">
-        {intimate && lead && <CourtPortrait index={lead.portrait} />}
+        {intimate && lead && (
+          <CourtPortrait index={lead.portrait} figureId={lead.figure} />
+        )}
         <div>
           <small>{formats[scene.format]}</small>
           <h2>{scene.title}</h2>
@@ -200,15 +218,17 @@ export function PendingScene({
           ))}
         </div>
       </div>
-      <Counsel
-        key={(e.scenario ?? e.kind) + e.stage}
-        w={w}
-        task="event"
-        prefs={prefs}
-        secret={secret}
-        notify={notify}
-        run={run}
-      />
+      {w.campaign !== "peter" && (
+        <Counsel
+          key={(e.scenario ?? e.kind) + e.stage}
+          w={w}
+          task="event"
+          prefs={prefs}
+          secret={secret}
+          notify={notify}
+          run={run}
+        />
+      )}
     </article>
   );
 }

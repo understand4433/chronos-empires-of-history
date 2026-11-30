@@ -15,6 +15,14 @@ const folder = fs.mkdtempSync(path.join(os.tmpdir(), "chronos-period-")),
   shots = path.resolve(".verification", "period");
 fs.mkdirSync(shots, { recursive: true });
 let server, browser;
+function seedLegacy() {
+  const db = new Store(path.join(folder, "chronos.sqlite"));
+  try {
+    db.newCampaign({ ...basic, seed: 515 });
+  } finally {
+    db.close();
+  }
+}
 async function start() {
   server = spawn(process.execPath, ["server/start.mjs", "--native"], {
     env: { ...process.env, CHRONOS_DATA: folder },
@@ -66,10 +74,9 @@ try {
     );
     await page.setViewportSize({ width: 1600, height: 900 });
   }
+  seedLegacy();
   await page.goto(await start());
-  await button("Новая кампания").click();
-  await page.getByLabel("Seed мира").fill("515");
-  await button("Начать кампанию").click();
+  await button("Продолжить игру").click();
   await page
     .getByRole("heading", { name: "Государственный совет", exact: true })
     .waitFor();
@@ -400,9 +407,10 @@ try {
   await council.waitFor({ state: "hidden" });
   await button("Меню кампании").click();
   await button("В главное меню").click();
-  await button("Новая кампания").click();
-  await page.getByLabel("Seed мира").fill("515");
-  await button("Начать кампанию").click();
+  await stop();
+  seedLegacy();
+  await page.goto(await start());
+  await button("Продолжить игру").click();
   await page.getByLabel("Длительность хода").selectOption("1200");
   await button("Завершить ход").click();
   const target = page.locator(".date strong").filter({ hasText: "Март 1500" });

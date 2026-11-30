@@ -1,3 +1,5 @@
+import { diplomaticRestriction } from "../game/politics.ts";
+import { eraAt } from "../game/history1705.ts";
 import { SceneReceipt } from "./NarrativeScene.tsx";
 import { Report } from "./Chronicle.tsx";
 import { Graph } from "./Graph.tsx";
@@ -612,19 +614,21 @@ export function Management({
                   "Добровольное объединение",
                   "Торговые ограничения",
                 ] as const
-              ).map((action) =>
-                btn(
-                  action +
-                    (action === "Посольство"
-                      ? " · 300 ₽"
-                      : action === "Спор о границе"
-                        ? " · 600 ₽"
-                        : action === "Династический брак"
-                          ? " · 700 ₽"
-                          : ""),
-                  () => run({ type: "diplomacy", action, target }),
-                ),
-              )}
+              )
+                .filter((action) => !diplomaticRestriction(w, c, t, action))
+                .map((action) =>
+                  btn(
+                    action +
+                      (action === "Посольство"
+                        ? " · 300 ₽"
+                        : action === "Спор о границе"
+                          ? " · 600 ₽"
+                          : action === "Династический брак"
+                            ? " · 700 ₽"
+                            : ""),
+                    () => run({ type: "diplomacy", action, target }),
+                  ),
+                )}
             </div>
             <p className="muted">
               Посольство повышает отношения на 16 пунктов. Решение о договоре
@@ -976,7 +980,14 @@ export function Management({
         {stateStats}
         <Pair name="Государственный строй" value={c.form} />
         <Pair name="Столица" value={w.provinces[c.capital].city} />
-        <Pair name="Эпоха" value={era(w.at)} />
+        <Pair
+          name="Эпоха"
+          value={
+            w.campaign === "peter"
+              ? (eraAt(w.at)?.label ?? era(w.at))
+              : era(w.at)
+          }
+        />
         <Pair name="Режим кампании" value={w.opts.mode} />
         <Pair name="Сложность" value={w.opts.difficulty} />
         <Pair name="Seed" value={w.opts.seed} />

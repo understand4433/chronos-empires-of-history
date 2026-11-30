@@ -38,7 +38,7 @@ Copy-Item -LiteralPath "$SdkDir\NOTICE.txt" -Destination "$release\licenses\WebV
 Copy-Item -LiteralPath 'README.md','ROADMAP.md','GAME_DESIGN.md','ARCHITECTURE.md','TEST_REPORT.md','CHANGELOG.md','DEV_HANDOFF.md','COMMERCIAL_READINESS.md','CALIBRATION.md' -Destination $release -Force
 $source=Join-Path $release 'licenses\atlas-source'
 foreach($folder in @('data','scripts')){New-Item -ItemType Directory -Force -Path (Join-Path $source $folder) | Out-Null}
-Copy-Item -LiteralPath data/world_1400.geojson,data/rivers.geojson,data/scenario.json -Destination (Join-Path $source 'data') -Force
+Copy-Item -LiteralPath data/world_1400.geojson,data/world_1700.geojson,data/rivers.geojson,data/scenario.json,data/scenario-1705.json -Destination (Join-Path $source 'data') -Force
 Copy-Item -LiteralPath scripts/atlas.mjs -Destination (Join-Path $source 'scripts') -Force
 Copy-Item -LiteralPath package.json,package-lock.json -Destination $source -Force
 $lib="$SdkDir\lib\net462"

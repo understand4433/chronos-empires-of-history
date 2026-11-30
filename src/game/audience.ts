@@ -1,3 +1,5 @@
+import { canSpeak, figure } from "./history1705.ts";
+import type { FigureId } from "./history1705.ts";
 import type { AdvisorRole, World } from "./model.ts";
 import { fmt, lands, relation, restriction, techNames } from "./catalog.ts";
 import { plan } from "./world.ts";
@@ -58,6 +60,27 @@ export const cabinet: Record<
 };
 export function courtIdentity(w: World, role: AdvisorRole) {
   const c = w.countries[w.opts.player];
+  if (w.campaign === "peter") {
+    const offices: Record<AdvisorRole, FigureId[]> = {
+      treasury: ["golovin", "apraksin"],
+      marshal: ["sheremetev", "menshikov"],
+      envoy: ["golovin", "menshikov"],
+      commons: ["catherine"],
+      scholar: ["lomonosov", "speransky", "sakharov"],
+    };
+    const historical =
+      c.id === "p-rus"
+        ? offices[role].find((id) => canSpeak(w, id))
+        : undefined;
+    const entry = figure(historical);
+    return {
+      name: entry?.name ?? cabinet[role].office,
+      office: entry?.office ?? "Государственный докладчик",
+      portrait: undefined,
+      seat: entry?.born ?? c.reignStarted ?? c.ruler,
+      historical,
+    };
+  }
   const roster: Record<AdvisorRole, string[]> = {
     treasury: ["Марфа Волкова", "Варвара Сомова", "Елена Казарина"],
     marshal: ["Фёдор Ратников", "Михаил Зубов", "Иван Корнев"],
@@ -72,16 +95,18 @@ export function courtIdentity(w: World, role: AdvisorRole) {
     seat,
     office: cabinet[role].office,
     portrait: cabinet[role].portrait,
+    historical: undefined,
   };
 }
 export function audienceTrust(w: World, role: AdvisorRole) {
   const c = w.countries[w.opts.player];
-  const { seat } = courtIdentity(w, role);
+  const { seat, historical } = courtIdentity(w, role);
   return Math.min(
     100,
     Math.max(
       0,
       50 +
+        (historical ? (w.courtMemory?.[historical] ?? 0) : 0) +
         (w.audiences ?? [])
           .filter(
             (x) =>
@@ -235,7 +260,10 @@ export function audience(w: World, role: AdvisorRole) {
   const opposition =
     role !== "treasury" && order && order.upfront > 0
       ? (() => {
-          const { name, office, portrait } = courtIdentity(w, "treasury");
+          const { name, office, portrait, historical } = courtIdentity(
+            w,
+            "treasury",
+          );
           const left = c.cash - order.upfront;
           const text =
             left < c.baseCost / 6
@@ -245,7 +273,7 @@ export function audience(w: World, role: AdvisorRole) {
                 " ₽, позднее предстоит доплатить " +
                 fmt(order.remaining) +
                 " ₽.";
-          return { name, office, portrait, text };
+          return { name, office, portrait, figure: historical, text };
         })()
       : undefined;
   const speech =

@@ -1,3 +1,4 @@
+import type { FigureId } from "./history1705.ts";
 import { clamp, fmt, lands, pair, relation } from "./catalog.ts";
 import { nearest } from "./politics.ts";
 import { money } from "./world.ts";
@@ -30,10 +31,16 @@ export type SceneOption = {
   risk?: string;
   standing?: number;
   responses?: Partial<Record<AdvisorRole, number>>;
+  support?: Partial<Record<FigureId, number>>;
+  decree?: string;
 };
-export type Exchange = [AdvisorRole | "guest" | "heir", string, string?];
+export type Exchange = [
+  AdvisorRole | FigureId | "guest" | "heir",
+  string,
+  string?,
+];
 type Condition = (ctx: SceneContext) => boolean;
-type Story = {
+export type Story = {
   category: SceneCategory;
   format: SceneFormat;
   title: string;
@@ -66,7 +73,7 @@ type Delta = Partial<
   >
 >;
 
-function ruling(
+export function ruling(
   id: Choice,
   title: string,
   effect: string,
@@ -101,7 +108,7 @@ function ruling(
     },
   };
 }
-const step = (
+export const step = (
   id: Choice,
   title: string,
   effect: string,
@@ -132,7 +139,7 @@ function registry(
     },
   };
 }
-function later(
+export function later(
   option: SceneOption,
   scenario: string,
   months: number,

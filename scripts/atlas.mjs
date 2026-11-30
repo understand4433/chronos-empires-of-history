@@ -2,7 +2,8 @@ import fs from "node:fs";
 import pc from "polygon-clipping";
 const read = (name) => JSON.parse(fs.readFileSync("data/" + name));
 const defs = read("scenario.json");
-const countries = Object.fromEntries(defs.map((c) => [c.id, c]));
+const peter = read("scenario-1705.json");
+const countries = Object.fromEntries([...defs, ...peter].map((c) => [c.id, c]));
 const extent = [
   [-15, 34],
   [66, 34],
@@ -181,3 +182,66 @@ console.log(
   rivers.length,
   "рек",
 );
+
+const peterShapes = {
+  "Tsardom of Muscovy": ["p-rus"],
+  Sweden: ["p-swe"],
+  Finnmark: ["p-den"],
+  "Denmark-Norway": ["p-den"],
+  "Polish–Lithuanian Commonwealth": ["p-pol"],
+  "England and Ireland": ["p-eng"],
+  France: ["p-fra"],
+  "Austrian Empire": ["p-hab"],
+  Prussia: ["p-pru"],
+  "Ottoman Empire": ["p-ott"],
+  "Dutch Republic": ["p-net"],
+  Spain: ["p-spa"],
+  Portugal: ["p-por"],
+};
+const neva = [
+  [27.75, 59.25],
+  [28.6, 58.92],
+  [31.9, 59.05],
+  [32.15, 60.22],
+  [30.35, 60.52],
+  [28.05, 60.05],
+];
+for (const id of Object.keys(regions)) delete regions[id];
+back.length = 0;
+for (const f of read("world_1700.geojson").features) {
+  const raw =
+    f.geometry.type === "Polygon"
+      ? [f.geometry.coordinates]
+      : f.geometry.coordinates;
+  for (const poly of raw) {
+    if (!poly[0]?.some(([x, y]) => x >= -25 && x <= 80 && y > 30 && y < 78))
+      continue;
+    let shape = cut([poly], extent);
+    if (!shape.length) continue;
+    const name = f.properties.NAME;
+    if (name === "Sweden") {
+      const ingria = cut(shape, neva);
+      if (ingria.length) (regions["p-neva"] ??= []).push(...ingria);
+      shape = diff(shape, neva);
+    }
+    if (name === "Tsardom of Muscovy") {
+      const seeds = countries["p-rus"].provinces;
+      countries["p-rus"].provinces = seeds.filter((p) => p.id !== "p-neva");
+      split(shape, ["p-rus"]);
+      countries["p-rus"].provinces = seeds;
+    } else if (peterShapes[name]) split(shape, peterShapes[name]);
+    else back.push(...shape.map(path));
+  }
+}
+const peterPaths = Object.fromEntries(
+  Object.entries(regions).map(([id, polys]) => [id, polys.map(path).join("")]),
+);
+for (const realm of peter)
+  for (const p of realm.provinces)
+    if (!peterPaths[p.id])
+      throw Error("В атласе 1705 года нет провинции " + p.id);
+fs.writeFileSync(
+  "public/atlas-1705.json",
+  JSON.stringify({ paths: peterPaths, back, rivers }),
+);
+console.log("Атлас 1705:", Object.keys(peterPaths).length, "провинций");

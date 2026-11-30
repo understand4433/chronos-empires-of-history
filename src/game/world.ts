@@ -1,13 +1,22 @@
+import {
+  eraAt,
+  figure,
+  figures,
+  month,
+  peterStart,
+  russianRealm,
+} from "./history1705.ts";
 import { demographicPhase } from "./demography.ts";
 import { foundingMarket, foundingCensus } from "./market.ts";
 import { options, difficultyNames } from "./model.ts";
 import type { World, Country, Options, Metric, Ledger } from "./model.ts";
 import {
   scenario,
+  peterScenario,
+  pair,
   start,
   lands,
   clamp,
-  defs,
   fmt,
   originalOwner,
 } from "./catalog.ts";
@@ -101,10 +110,14 @@ export function plan(w: World, c: Country) {
     c.prices *
     hardship;
   const buildings = ps.reduce((s, p) => s + p.buildings.length, 0);
+  const era = w.campaign === "peter" ? eraAt(w.at) : undefined;
   const l = emptyLedger(c.cash);
   l.tax = Math.round(base * 0.65 * c.tax * livingStandard * taxCapacity);
   l.customs = Math.round(
-    base * 0.23 * (0.5 + c.trade / (2 * (c.id === "nov" ? 84 : 62))),
+    base *
+      0.23 *
+      (0.5 + c.trade / (2 * (c.id === "nov" ? 84 : 62))) *
+      (era?.trade ?? 1),
   );
   l.assets = Math.round(base * 0.12);
   const serviceLoad =
@@ -127,9 +140,14 @@ export function plan(w: World, c: Country) {
         c.baseCost *
         0.0035,
   );
-  l.warCost =
-    w.wars.filter((a) => a.a === c.id || a.b === c.id).length *
-    Math.round(base * 0.22);
+  l.warCost = w.wars
+    .filter((a) => a.a === c.id || a.b === c.id)
+    .reduce(
+      (sum, war) =>
+        sum +
+        Math.round(base * (war.history === "northern-war" ? 0.125 : 0.22)),
+      0,
+    );
   l.admin =
     Math.round(cost) -
     Math.round(cost * 0.14) -
@@ -140,7 +158,13 @@ export function plan(w: World, c: Country) {
     ps.reduce((sum, p) => sum + ((100 - p.integration) / 100) * p.pop, 0) /
     Math.max(pop, 1);
   l.tax = Math.round(l.tax * (1 - integration * 0.2));
-  l.admin += Math.round(cost * integration * 0.16);
+  l.admin += Math.round(
+    cost *
+      integration *
+      (w.acts?.some((a) => a.actor === c.id && a.id === "senate")
+        ? 0.09
+        : 0.16),
+  );
   l.admin += Math.round(Math.max(0, c.cash + c.reserve - base * 2) * 0.016);
   l.interest = Math.round(
     c.debt *
@@ -205,15 +229,37 @@ export const basic: Options = {
   events: "Обычные",
   endYear: 2026,
 };
-export function create(input: Options, identifier: string): World {
+export function createPeter(
+  identifier: string,
+  seed = 17050101,
+  preferredDifficulty = basic.difficulty as string,
+): World {
+  const difficulty =
+    difficultyNames.find((name) => name === preferredDifficulty) ??
+    basic.difficulty;
+  return create(
+    { ...basic, player: russianRealm, seed, difficulty },
+    identifier,
+    true,
+  );
+}
+export function create(
+  input: Options,
+  identifier: string,
+  peter = false,
+): World {
   const opts = options.parse(input);
-  if (!defs[opts.player]) throw Error("Неизвестная держава");
+  const founding = peter ? peterScenario : scenario;
+  if (!founding.some((d) => d.id === opts.player))
+    throw Error("Неизвестная держава");
+  const began = peter ? peterStart : start;
   const w: World = {
     version: 2,
     id: identifier,
     rev: 0,
     opts,
-    at: start,
+    at: began,
+    ...(peter && { campaign: "peter" as const }),
     rng: opts.seed,
     countries: {},
     provinces: {},
@@ -229,11 +275,14 @@ export function create(input: Options, identifier: string): World {
     turn: null,
     lastSigned: {},
   };
-  for (const d of scenario) {
+  for (const d of founding) {
     const nov = d.id === "nov",
       rev = nov ? 12400 : Math.round(11100 * (d.pop / 320000) ** 0.76),
       house = (d.id === opts.player && opts.house) || d.house;
-    const born = start - (nov ? 44 : 32 + Math.floor(random(w) * 18)) * 12;
+    const historic = "figure" in d ? String(d.figure) : undefined;
+    const leader = figure(historic);
+    const born =
+      leader?.born ?? began - (nov ? 44 : 32 + Math.floor(random(w) * 18)) * 12;
     const person = (name: string, born: number, parent: number | null) => ({
       name,
       born,
@@ -269,12 +318,24 @@ export function create(input: Options, identifier: string): World {
       tech: [],
       knowledge: 8,
       ruler: 0,
-      reignStarted: start,
+      reignStarted: began,
       people: [
-        person((d.id === opts.player && opts.name) || d.ruler, born, null),
-        person(successorName(w, d.id), born + 25 * 12, 0),
+        {
+          ...person((d.id === opts.player && opts.name) || d.ruler, born, null),
+          ...(historic && { historical: historic }),
+        },
+        ...(peter
+          ? d.id === russianRealm
+            ? [
+                {
+                  ...person(figures.alexei.name, figures.alexei.born, 0),
+                  historical: "alexei",
+                },
+              ]
+            : []
+          : [person(successorName(w, d.id), born + 25 * 12, 0)]),
       ],
-      heir: 1,
+      heir: !peter || d.id === russianRealm ? 1 : null,
       projects: [],
       defaultAt: -10000,
       production: 0,
@@ -315,13 +376,58 @@ export function create(input: Options, identifier: string): World {
       };
     });
   }
-  for (const [a, b] of [
-    ["den", "nor"],
-    ["den", "swe"],
-    ["nor", "swe"],
-    ["pol", "lit"],
-  ])
-    w.treaties.push({ a, b, kind: "Союз", at: start });
+  if (peter) {
+    const c = w.countries[russianRealm];
+    c.tech.push("press", "mechanics");
+    c.knowledge = 18;
+    c.trade = 64;
+    c.defence = 60;
+    c.stability = 62;
+    w.provinces["p-neva"].integration = 58;
+    w.provinces["p-neva"].pop = 23000;
+    w.provinces["p-neva"].census = foundingCensus(23000);
+    const settlements = lands(w, c.id).filter((p) => p.id !== "p-neva");
+    const scale =
+      (c.basePop - w.provinces["p-neva"].pop) /
+      settlements.reduce((sum, p) => sum + p.pop, 0);
+    let population = c.basePop - w.provinces["p-neva"].pop;
+    for (const [index, p] of settlements.entries()) {
+      p.pop =
+        index === settlements.length - 1
+          ? population
+          : Math.round(p.pop * scale);
+      population -= p.pop;
+      p.census = foundingCensus(p.pop);
+    }
+    w.provinces["p-neva"].buildings.push("port", "watch");
+    w.provinces["p-arkhangelsk"].buildings.push("port");
+    w.wars.push({
+      a: russianRealm,
+      b: "p-swe",
+      start: month(1700, 8),
+      claim: "p-riga",
+      score: 0,
+      history: "northern-war",
+    });
+    w.relations[pair(russianRealm, "p-swe")] = -65;
+    w.relations[pair(russianRealm, "p-pol")] = 20;
+    w.pending = {
+      kind: "story",
+      scenario: "peter-winter",
+      title: "Книги, люди и Балтика",
+      body: "Зима 1705 года. Северная война продолжается. Москва должна накормить армию и удержать новую крепость на Неве.",
+      episode: "peter-winter",
+    };
+  }
+  for (const [a, b] of peter
+    ? []
+    : [
+        ["den", "nor"],
+        ["den", "swe"],
+        ["nor", "swe"],
+        ["pol", "lit"],
+      ])
+    w.treaties.push({ a, b, kind: "Союз", at: began });
   log(
     w,
     opts.player,
@@ -459,7 +565,7 @@ export function characters(w: World, c: Country) {
     );
   }
   for (const [index, p] of c.people.entries()) {
-    if (index === c.ruler || p.died !== null) continue;
+    if (index === c.ruler || p.died !== null || p.historical) continue;
     const years = (w.at - p.born) / 12;
     p.health = clamp(p.health - (years > 55 ? 0.09 : 0.012));
     if (years > 91 || (years > 55 && random(w) < (years - 54) / 14500)) {
@@ -480,6 +586,7 @@ export function characters(w: World, c: Country) {
     children.length === 0 ||
     (age < 57 &&
       children.length < 4 &&
+      !ruler.historical &&
       w.at - (c.reignStarted ?? start) >= 60 &&
       w.at - children.at(-1)!.born >= 36);
   if (
@@ -513,9 +620,10 @@ export function characters(w: World, c: Country) {
   if (c.heir === null) c.heir = selectHeir(c);
   ruler.health = clamp(ruler.health - (age > 48 ? 0.12 : 0.025));
   if (
-    age > 90 ||
-    (age > 48 &&
-      random(w) < ((age - 47) / 12000) * (1 + (80 - ruler.health) / 120))
+    !ruler.historical &&
+    (age > 90 ||
+      (age > 48 &&
+        random(w) < ((age - 47) / 12000) * (1 + (80 - ruler.health) / 120)))
   ) {
     const dispute =
       !c.form.includes("еспублика") &&
@@ -567,4 +675,59 @@ export function shiftBalance(
   recipient.reserveChange = reserve;
   settle(w, from, payer);
   settle(w, to, recipient);
+}
+
+export function historicalCalendar(w: World) {
+  if (w.campaign !== "peter") return;
+  const russia = w.countries[russianRealm];
+  const peter = russia.people.findIndex((p) => p.historical === "peter");
+  if (peter >= 0 && russia.people[peter].died === null) {
+    for (const id of ["anna", "elizabeth", "catherine"] as const) {
+      const f = figures[id],
+        begins = "active" in f ? f.active : f.born;
+      if (w.at !== begins || russia.people.some((p) => p.historical === id))
+        continue;
+      russia.people.push({
+        name: f.name,
+        historical: id,
+        born: f.born,
+        died: null,
+        parent: id === "catherine" ? null : peter,
+        house: "Романовы",
+        health: 88,
+        skill: 59,
+        diplomacy: 66,
+        spouse:
+          id === "catherine" ? { country: russianRealm, index: peter } : null,
+      });
+      if (id === "catherine")
+        russia.people[peter].spouse = {
+          country: russianRealm,
+          index: russia.people.length - 1,
+        };
+      log(
+        w,
+        russianRealm,
+        id === "catherine"
+          ? "Пётр и Екатерина заключили брак."
+          : "В семье Петра родилась " + f.name + ".",
+        "dynasty",
+      );
+      russia.heir = selectHeir(russia);
+    }
+  }
+  for (const c of Object.values(w.countries)) {
+    if (!lands(w, c.id).length) continue;
+    for (const p of c.people) {
+      const f = figure(p.historical);
+      if (f && p.died === null && w.at >= f.end && p !== c.people[c.ruler]) {
+        p.died = f.end;
+        log(w, c.id, "Известие о смерти: " + p.name + ".", "dynasty");
+        c.heir = selectHeir(c);
+      }
+    }
+    const current = c.people[c.ruler];
+    const f = figure(current.historical);
+    if (f && w.at >= f.end) succession(w, c);
+  }
 }

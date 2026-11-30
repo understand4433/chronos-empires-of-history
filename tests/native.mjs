@@ -50,7 +50,7 @@ async function start() {
   const ctx = browser.contexts()[0],
     page = ctx.pages()[0] || (await ctx.waitForEvent("page"));
   await page
-    .getByRole("button", { name: "Новая кампания", exact: true })
+    .getByRole("button", { name: "Новая игра", exact: true })
     .waitFor({ timeout: 20000 });
   return page;
 }
@@ -95,28 +95,33 @@ try {
     assert.equal(hash(path.join(install, file)), hash(a), file);
   }
   let page = await start();
+  await page.getByRole("button", { name: "Новая игра", exact: true }).click();
+  await page.getByRole("heading", { name: "Книги, люди и Балтика" }).waitFor();
+  await page.getByText("Пётр I", { exact: true }).first().waitFor();
   await page
-    .getByRole("button", { name: "Новая кампания", exact: true })
+    .getByRole("button", {
+      name: /Оставить на зиму только сторожевое пополнение/,
+    })
     .click();
-  await page.getByLabel("Случайные события").selectOption("Отключены");
-  await page.getByLabel("Династия", { exact: true }).fill("Скалицкие");
-  await page.getByRole("button", { name: "Начать кампанию" }).click();
+  await page.getByLabel("Длительность хода").selectOption("1");
   await page
-    .getByRole("heading", { name: "История державы", exact: true })
-    .waitFor();
-  await page.getByRole("button", { name: "Завершить ход" }).click();
-  await page.locator(".date strong").filter({ hasText: "Март 1401" }).waitFor();
+    .getByRole("button", { name: "Продвинуть время", exact: true })
+    .click();
   await page
-    .getByRole("heading", { name: "Доклад за завершённый период", exact: true })
+    .locator(".date strong")
+    .filter({ hasText: "Февраль 1705" })
     .waitFor();
   await exit(page, true);
   page = await start();
   await page.getByRole("button", { name: "Продолжить игру" }).click();
-  await page.locator(".date strong").filter({ hasText: "Март 1401" }).waitFor();
-  await page.getByText("Скалицкие", { exact: true }).waitFor();
+  await page
+    .locator(".date strong")
+    .filter({ hasText: "Февраль 1705" })
+    .waitFor();
+  await page.getByText("Пётр I", { exact: true }).first().waitFor();
   await exit(page, true);
   console.log(
-    "PASS · установщик распакован; SHA-256 всех поставляемых файлов совпал; нативное окно WebView2 создало кампанию; 12 месяцев; закрытие обоих процессов; повторный запуск Chronos.exe и продолжение с марта 1401.",
+    "PASS · Windows x64 и WebView2, SHA-256 установленных файлов, старт за Петра I, решение, ход до февраля 1705, Esc, перезапуск и загрузка кампании.",
   );
 } finally {
   if (browser) await browser.close().catch(() => {});

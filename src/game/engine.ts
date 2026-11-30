@@ -5,7 +5,8 @@ import {
   sceneReady,
   validStory,
 } from "./narrative.ts";
-import { stories } from "./sceneStories.ts";
+import { allStories } from "./narrative.ts";
+import { campaignStart, figure } from "./history1705.ts";
 import { audience } from "./audience.ts";
 import { demographicPhase, regionalDemography } from "./demography.ts";
 import { ageAt } from "./turn.ts";
@@ -24,12 +25,15 @@ import type { World, Country, Ledger, Command } from "./model.ts";
 import {
   byId,
   techNames,
+  militaryPrograms,
   clamp,
   lands,
   fmt,
   defs,
   allPlaces,
   foundingDensity,
+  scenario,
+  peterScenario,
   originalOwner,
   pair,
   start,
@@ -45,6 +49,7 @@ import {
   log,
   money,
   characters,
+  historicalCalendar,
 } from "./world.ts";
 import {
   nearest,
@@ -85,6 +90,8 @@ function construction(w: World, c: Country, l: Ledger) {
     if (t.done < t.months) continue;
     if (techNames[t.kind]) {
       c.tech.push(t.kind);
+      if (Object.hasOwn(militaryPrograms, t.kind))
+        c.defence = clamp(c.defence + 4);
       c.economy = Math.min(320, c.economy + (t.kind === "mechanics" ? 4 : 2));
       if (t.kind === "press") p.school = clamp(p.school + 2);
       if (w.opts.player === c.id && !w.pending)
@@ -627,6 +634,7 @@ function simulate(w: World, steps: number) {
       settle(w, c, l);
     }
     w.at++;
+    historicalCalendar(w);
     conflicts(w);
     if (w.at % 12 === 2) {
       for (const o of Object.values(w.countries)) agent(w, o);
@@ -1060,7 +1068,7 @@ export function validate(raw: unknown): World {
     };
   if (w.turn) {
     if (
-      w.turn.start < start ||
+      w.turn.start < campaignStart(w, start) ||
       w.turn.start > w.at ||
       w.turn.target < w.at ||
       w.turn.target > w.opts.endYear * 12 ||
@@ -1071,16 +1079,24 @@ export function validate(raw: unknown): World {
     if (w.turn.status === "completed" || w.turn.status === "cancelled")
       w.remaining = 0;
   }
-  if (w.at < start || w.at > w.opts.endYear * 12 || !w.countries[w.opts.player])
-    throw Error("Нарушена хронология кампании");
   if (
-    Object.keys(defs).some((id) => !w.countries[id]) ||
-    Object.keys(w.provinces).length !== Object.keys(allPlaces).length
+    w.at < campaignStart(w, start) ||
+    w.at > w.opts.endYear * 12 ||
+    !w.countries[w.opts.player]
+  )
+    throw Error("Нарушена хронология кампании");
+  const founding = w.campaign === "peter" ? peterScenario : scenario;
+  const foundingPlaces = new Set(
+    founding.flatMap((c) => c.provinces.map((p) => p.id)),
+  );
+  if (
+    founding.some((c) => !w.countries[c.id]) ||
+    Object.keys(w.provinces).length !== foundingPlaces.size
   )
     throw Error("Неполный состав мира");
   for (const [id, p] of Object.entries(w.provinces))
     if (
-      !allPlaces[id] ||
+      !foundingPlaces.has(id) ||
       p.id !== id ||
       !w.countries[p.owner] ||
       p.census.young + p.census.old + p.census.employed > p.pop
@@ -1094,7 +1110,7 @@ export function validate(raw: unknown): World {
           !w.countries[c.founding.parent] ||
           c.founding.parent === id ||
           !allPlaces[c.founding.province] ||
-          c.founding.at < start ||
+          c.founding.at < campaignStart(w, start) ||
           c.founding.at > w.at)) ||
       id !== c.id ||
       !c.people[c.ruler] ||
@@ -1110,6 +1126,8 @@ export function validate(raw: unknown): World {
     if (
       c.people.some(
         (p) =>
+          (w.campaign === "peter" && p.born > w.at) ||
+          (p.historical !== undefined && !figure(p.historical)) ||
           (p.parent !== null && !c.people[p.parent]) ||
           (p.spouse && !w.countries[p.spouse.country]?.people[p.spouse.index]),
       )
@@ -1151,12 +1169,12 @@ export function validate(raw: unknown): World {
       scene.after > w.journal.length
     )
       throw Error("Повреждена запись повествования");
-  if (w.pending && !validStory(w.pending))
+  if (w.pending && !validStory(w.pending, w))
     throw Error("Недопустимое продолжение сцены");
   for (const item of w.sceneQueue ?? []) {
     const previous = w.scenes?.[item.previous];
     if (
-      !Object.hasOwn(stories, item.scenario) ||
+      !Object.hasOwn(allStories, item.scenario) ||
       !w.countries[item.actor] ||
       previous?.actor !== item.actor ||
       previous.episode !== item.episode ||
@@ -1187,6 +1205,9 @@ export function validate(raw: unknown): World {
       entry.participants?.some((id) => !w.countries[id])
     )
       throw Error("Неизвестный участник летописи");
+  for (const act of w.acts ?? [])
+    if (!w.countries[act.actor] || act.at > w.at)
+      throw Error("Повреждён реестр указов");
   for (const t of [...w.treaties, ...w.wars])
     if (!w.countries[t.a] || !w.countries[t.b] || t.a === t.b)
       throw Error("Неизвестный участник договора");

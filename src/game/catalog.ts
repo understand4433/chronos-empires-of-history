@@ -1,16 +1,20 @@
 import list from "../../data/scenario.json" with { type: "json" };
+import second from "../../data/scenario-1705.json" with { type: "json" };
 import type { World, Country } from "./model.ts";
 export const scenario = list;
-export const defs = Object.fromEntries(list.map((c) => [c.id, c]));
+export const peterScenario = second;
+const atlasRealms = [...list, ...second];
+export const defs = Object.fromEntries(atlasRealms.map((c) => [c.id, c]));
 export const allPlaces = Object.fromEntries(
-  list.flatMap((c) => c.provinces.map((p) => [p.id, p])),
+  atlasRealms.flatMap((c) => c.provinces.map((p) => [p.id, p])),
 );
 export const originalOwner = Object.fromEntries(
-  list.flatMap((c) => c.provinces.map((p) => [p.id, c.id])),
+  atlasRealms.flatMap((c) => c.provinces.map((p) => [p.id, c.id])),
 );
 export const realmColor = (c: Country) =>
   c.insignia?.color ?? c.founding?.color ?? defs[c.id]?.color ?? "#a68f63";
 export const realmTitle = (c: Country) =>
+  (c.id === "p-rus" && c.form === "Империя" ? "Император" : undefined) ??
   c.insignia?.title ??
   defs[c.id]?.title.replace("Игровой ", "") ??
   (c.form.includes("еспублика") ? "Председатель совета" : "Правитель");
@@ -19,7 +23,7 @@ export const realmShort = (w: World, id: string) =>
     ? defs[id]?.short
     : (w.countries[id]?.name ?? id);
 export const foundingDensity = Object.fromEntries(
-  list.flatMap((c) =>
+  atlasRealms.flatMap((c) =>
     c.provinces.map((p, i) => [
       p.id,
       (c.pop * (c.provinces.length - i) * 2) /
@@ -68,6 +72,7 @@ export interface Decree {
   support: string;
   requires?: string;
   year?: number;
+  peter?: boolean;
 }
 export const catalog: Decree[] = [
   {
@@ -328,17 +333,93 @@ export function era(at: number) {
                   ? "XX век"
                   : "Современность";
 }
+export const militaryPrograms = {
+  "naval-charts": {
+    name: "Штурманские классы",
+    year: 1705,
+    cost: 4400,
+    months: 28,
+    requires: "mechanics",
+  },
+  "engineering-corps": {
+    name: "Инженерные классы",
+    year: 1721,
+    cost: 6200,
+    months: 34,
+    requires: "naval-charts",
+  },
+  "gunnery-college": {
+    name: "Артиллерийское образование",
+    year: 1762,
+    cost: 7800,
+    months: 38,
+    requires: "engineering-corps",
+  },
+  "staff-college": {
+    name: "Подготовка штабных офицеров",
+    year: 1801,
+    cost: 9800,
+    months: 48,
+    requires: "gunnery-college",
+  },
+  "rail-supply": {
+    name: "Тыловое железнодорожное снабжение",
+    year: 1855,
+    cost: 13800,
+    months: 54,
+    requires: "rail",
+  },
+  "field-signals": {
+    name: "Служба связи",
+    year: 1914,
+    cost: 18600,
+    months: 60,
+    requires: "radio",
+  },
+  "civil-defense": {
+    name: "Послевоенная гражданская оборона",
+    year: 1945,
+    cost: 22400,
+    months: 72,
+    requires: "field-signals",
+  },
+  "joint-logistics": {
+    name: "Единое планирование тыла",
+    year: 1991,
+    cost: 28000,
+    months: 70,
+    requires: "net",
+  },
+} satisfies Record<
+  string,
+  { name: string; year: number; cost: number; months: number; requires: string }
+>;
+for (const [id, program] of Object.entries(militaryPrograms))
+  catalog.push({
+    id,
+    ...program,
+    peter: true,
+    group: "Наука",
+    effect: "Оборона +4, новая технология и рост производства.",
+    risk: "Обучение требует многолетнего финансирования.",
+    support: "Военные учебные учреждения",
+  });
 export const byId = Object.fromEntries(catalog.map((d) => [d.id, d]));
 export const techNames: Record<string, string> = {
   survey: "Землемерие",
   press: "Книгопечатание",
   mechanics: "Механика",
+  ...Object.fromEntries(
+    Object.entries(militaryPrograms).map(([id, program]) => [id, program.name]),
+  ),
   ...Object.fromEntries(discoveries.map((d) => [d[0], d[1]])),
 };
 export function restriction(w: World, c: Country, id: string, place: string) {
   const d = byId[id],
     p = w.provinces[place];
   if (!d || !p || p.owner !== c.id) return "Выберите свою провинцию";
+  if (d.peter && w.campaign !== "peter")
+    return "Исследование относится к кампании 1705 года";
   if (w.lastSigned[id] === w.at && c.id === w.opts.player)
     return "Уже подписан в этом месяце";
   if (
@@ -346,10 +427,10 @@ export function restriction(w: World, c: Country, id: string, place: string) {
     !(c.tech.includes(d.requires) || p.buildings.includes(d.requires))
   )
     return "Требуется: " + byId[d.requires].name;
-  if (d.year && d.year >= 1700 && p.school < (d.year >= 1900 ? 40 : 24))
-    return (
-      "Требуется грамотность провинции " + (d.year >= 1900 ? 40 : 24) + "%"
-    );
+  const literacy =
+    d.peter && d.year === 1705 ? 15 : (d.year ?? 0) >= 1900 ? 40 : 24;
+  if (d.year && d.year >= 1700 && p.school < literacy)
+    return "Требуется грамотность провинции " + literacy + "%";
   if (
     d.year &&
     w.at / 12 < d.year - (w.opts.mode === "Альтернативная история" ? 25 : 0)

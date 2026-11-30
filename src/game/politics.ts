@@ -1,3 +1,4 @@
+import { eraAt } from "./history1705.ts";
 import type { World, Country, Command, Province } from "./model.ts";
 import {
   byId,
@@ -292,6 +293,29 @@ export function nearest(w: World, a: string, b: string) {
     }
   return best;
 }
+export function diplomaticRestriction(
+  w: World,
+  c: Country,
+  other: Country,
+  action: string,
+) {
+  if (w.campaign !== "peter") return "";
+  const epoch = eraAt(w.at);
+  if (
+    action === "Гарантия" &&
+    (epoch?.id === "petrine" || epoch?.id === "court") &&
+    !w.treaties.some(
+      (t) => t.kind === "Союз" && pair(t.a, t.b) === pair(c.id, other.id),
+    )
+  )
+    return "В этой эпохе гарантия оформляется дополнением к существующему союзу.";
+  if (
+    (action === "Династический брак" || action === "Династическая уния") &&
+    [c, other].some((realm) => realm.form.includes("еспублика"))
+  )
+    return "Династическое соглашение требует двух наследственных держав.";
+  return "";
+}
 export function diplomacy(
   w: World,
   c: Country,
@@ -301,6 +325,8 @@ export function diplomacy(
     other = w.countries[b];
   if (!other || b === c.id || !lands(w, b).length)
     throw Error("Выберите действующее иностранное государство");
+  const restriction = diplomaticRestriction(w, c, other, action);
+  if (restriction) throw Error(restriction);
   const key = pair(c.id, b),
     r = relation(w, c.id, b),
     war = w.wars.find((t) => pair(t.a, t.b) === key);
@@ -500,9 +526,13 @@ export function conflicts(w: World) {
     if (!w.wars.includes(war)) continue;
     const a = w.countries[war.a],
       b = w.countries[war.b];
-    if (!lands(w, a.id).length || !lands(w, b.id).length) continue;
+    if (!lands(w, a.id).length || !lands(w, b.id).length) {
+      if (war.history) finishWar(w, war, false);
+      continue;
+    }
+    const era = w.campaign === "peter" ? eraAt(w.at) : undefined;
     const strength = (c: Country) =>
-      c.defence * 0.5 +
+      c.defence * 0.5 * (era?.defence ?? 1) +
       c.stability * 0.17 +
       c.economy * 0.13 +
       Math.min(20, (c.cash / c.baseRevenue) * 6) +
@@ -514,6 +544,11 @@ export function conflicts(w: World) {
       ).length *
         4;
     war.score += strength(a) - strength(b) + (random(w) - 0.5) * 35;
+    if (war.history === "northern-war") {
+      war.score = clamp(war.score, -125, 125);
+      if (w.at >= 1738 * 12) finishWar(w, war, false);
+      continue;
+    }
     if (w.at - war.start < 15) continue;
     if (w.opts.player === a.id || w.opts.player === b.id) {
       if (!w.pending)

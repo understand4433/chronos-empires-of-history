@@ -106,14 +106,14 @@ export function Atlas({
     } | null>(null),
     moved = useRef(false);
   useEffect(() => {
-    fetch("/atlas.json")
+    fetch(w.campaign === "peter" ? "/atlas-1705.json" : "/atlas.json")
       .then((r) => {
         if (!r.ok) throw Error();
         return r.json();
       })
       .then(setGeo)
       .catch(() => setError("Не удалось прочитать файл атласа."));
-  }, []);
+  }, [w.campaign]);
   const width = 615 / zoom,
     height = 480 / zoom,
     view = [center[0] - width / 2, center[1] - height / 2, width, height];
@@ -376,7 +376,8 @@ export function Atlas({
             </g>
           )}
           {labels &&
-            Object.entries(allPlaces).map(([id, p]) => {
+            Object.keys(w.provinces).map((id) => {
+              const p = allPlaces[id];
               const capital = capitals.has(id),
                 active = id === selected;
               if (!capital && !active && zoom < 1.25) return null;

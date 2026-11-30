@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import { create } from "../src/game/world.ts";
+import { create, createPeter } from "../src/game/world.ts";
 import { apply, validate } from "../src/game/engine.ts";
 export class Store {
   constructor(path) {
@@ -64,6 +64,13 @@ export class Store {
         "SELECT campaign,slot,stamp,title,at FROM slots ORDER BY stamp DESC,campaign,slot",
       )
       .all();
+  }
+  newPeter(difficulty) {
+    return this.transaction(() => {
+      const w = createPeter(randomUUID(), undefined, difficulty);
+      this.put(w, "auto");
+      return w;
+    });
   }
   newCampaign(options) {
     return this.transaction(() => {

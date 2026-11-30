@@ -1,3 +1,5 @@
+import { Store } from "../server/store.mjs";
+import { basic } from "../src/game/world.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -51,13 +53,26 @@ try {
   const click = (s, exact = true) =>
     page.getByRole("button", { name: s, exact }).click();
   const text = (s) => page.getByText(s, { exact: true }).first().waitFor();
+  const db = new Store(path.join(folder, "chronos.sqlite"));
+  try {
+    db.newCampaign({
+      ...basic,
+      house: "Скалицкие",
+      seed: 54321,
+      events: "Отключены",
+    });
+  } finally {
+    db.close();
+  }
   await page.goto(await launch());
-  await text("Новая кампания");
+  await text("Новая игра");
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: path.join(shots, "menu.png") });
   await click("Настройки");
   await text("Окно и звук");
   await click("Сохранить настройки");
+  await click("Продолжить игру");
+  await click("Меню кампании");
   await click("Модификации");
   await page
     .getByLabel("Название", { exact: true })
@@ -68,12 +83,6 @@ try {
     .filter({ hasText: "Большой торговый тракт" })
     .waitFor();
   await click("Закрыть");
-  await click("Исторические сценарии");
-  await click("Выбрать державу");
-  await page.getByLabel("Династия", { exact: true }).fill("Скалицкие");
-  await page.getByLabel("Seed мира").fill("54321");
-  await page.getByLabel("Случайные события").selectOption("Отключены");
-  await click("Начать кампанию");
   await page
     .getByRole("heading", { name: "История державы", exact: true })
     .waitFor();

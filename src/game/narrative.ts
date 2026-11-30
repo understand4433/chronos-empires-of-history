@@ -12,6 +12,9 @@ import type {
 import { finishWar, foundState, nearest } from "./politics.ts";
 import { log, money } from "./world.ts";
 import { stories } from "./sceneStories.ts";
+import { canSpeak, figure } from "./history1705.ts";
+import type { FigureId } from "./history1705.ts";
+import { historicalEvent, peterStories, remember } from "./peterScenes.ts";
 import type {
   Choice,
   SceneContext as Context,
@@ -19,6 +22,7 @@ import type {
   SceneOption as Option,
 } from "./sceneStories.ts";
 
+export const allStories = { ...stories, ...peterStories };
 type LegacyKind = Exclude<Event["kind"], "story">;
 type Line = NonNullable<World["scenes"]>[number]["reaction"];
 type Effect = Option["apply"];
@@ -565,14 +569,15 @@ function context(w: World): Context {
   };
 }
 const say = (w: World, role: AdvisorRole, text: string): Line => {
-  const { name, office, portrait } = courtIdentity(w, role);
+  const { name, office, portrait, historical } = courtIdentity(w, role);
   return {
     name,
     office,
     portrait,
+    figure: historical,
     text,
     role,
-    position: cabinet[role].position,
+    position: figure(historical)?.conviction ?? cabinet[role].position,
   };
 };
 const legacyFormats: Record<LegacyKind, SceneFormat> = {
@@ -724,7 +729,7 @@ function legacyLines(ctx: Context, rule: Rule): Line[] {
 }
 function readScene(ctx: Context) {
   const { w, e, c, p, other } = ctx;
-  const story = e.scenario ? stories[e.scenario] : undefined;
+  const story = e.scenario ? allStories[e.scenario] : undefined;
   const legacy = e.kind === "story" ? undefined : rules[e.kind];
   if (!story && !legacy) throw Error("Неизвестный сценарий");
   const lead = story?.lead ?? legacy!.lead;
@@ -734,24 +739,39 @@ function readScene(ctx: Context) {
       ? story.dialogue(ctx)
       : story?.dialogue;
   const lines = exchanges
-    ? exchanges.map(([role, text, cue]) => {
-        if (role === "guest")
-          return {
-            name: other!.name,
-            office: "Иностранное посольство",
-            portrait: 5,
-            text,
-            cue,
-          };
-        if (role === "heir")
-          return {
-            name: c.people[c.heir ?? c.ruler].name,
-            office: "Наследник",
-            text,
-            cue,
-          };
-        return { ...say(w, role, text), cue };
-      })
+    ? exchanges
+        .map(([role, text, cue]) => {
+          if (role === "guest")
+            return {
+              name: other!.name,
+              office: "Иностранное посольство",
+              portrait: 5,
+              text,
+              cue,
+            };
+          if (role === "heir")
+            return {
+              name: c.people[c.heir ?? c.ruler].name,
+              office: "Наследник",
+              text,
+              cue,
+            };
+          const historical = figure(role);
+          if (historical) {
+            if (!canSpeak(w, role as FigureId, role === "alexei" ? 16 : 18))
+              return undefined;
+            return {
+              name: historical.name,
+              office: historical.office,
+              figure: role,
+              position: historical.conviction,
+              text,
+              cue,
+            };
+          }
+          return { ...say(w, role as AdvisorRole, text), cue };
+        })
+        .filter((line) => line !== undefined)
     : legacyLines(ctx, legacy!);
   const sceneId = e.scenario ?? e.kind;
   const previous = (w.scenes ?? [])
@@ -780,6 +800,22 @@ function readScene(ctx: Context) {
           "».",
       ),
     );
+  }
+  if (
+    w.campaign === "peter" &&
+    e.scenario?.startsWith("peter-") &&
+    lines.some((line) => line.figure === "menshikov") &&
+    e.scenario !== "peter-winter"
+  ) {
+    const opinion = w.courtMemory?.menshikov ?? 0;
+    if (opinion <= -5)
+      lines.push({
+        name: "Александр Меншиков",
+        office: "Губернатор Ингерманландии",
+        figure: "menshikov",
+        text: "В прошлый раз вы оставили мою просьбу без подписи. Теперь я хочу видеть срок исполнения в самом наказе.",
+        cue: "Возвращается к прежнему решению",
+      });
   }
   const facts =
     story?.facts?.(ctx) ??
@@ -825,7 +861,7 @@ function sceneWithOptions(ctx: Context, scene: ReturnType<typeof readScene>) {
   return {
     title: e.title,
     category: e.scenario
-      ? stories[e.scenario].category
+      ? allStories[e.scenario].category
       : rules[e.kind as LegacyKind].category,
     format: scene.format,
     voice: scene.voice,
@@ -835,14 +871,16 @@ function sceneWithOptions(ctx: Context, scene: ReturnType<typeof readScene>) {
     facts: scene.facts,
     history,
     advice: scene.advice,
-    options: scene.decisions.map(({ apply, standing, responses, ...r }) => ({
-      ...r,
-      blocked:
-        r.blocked ??
-        (r.cost > c.cash
-          ? "Казне недостаёт " + fmt(r.cost - c.cash) + " ₽."
-          : undefined),
-    })),
+    options: scene.decisions.map(
+      ({ apply, standing, responses, support, ...r }) => ({
+        ...r,
+        blocked:
+          r.blocked ??
+          (r.cost > c.cash
+            ? "Казне недостаёт " + fmt(r.cost - c.cash) + " ₽."
+            : undefined),
+      }),
+    ),
   };
 }
 export function sceneView(w: World) {
@@ -893,6 +931,16 @@ export function resolveScene(w: World, choice: Choice) {
   e.episode ??= "scene-" + w.journal.length;
   markScene(w, e);
   const reaction = decision.apply(ctx);
+  remember(w, decision.support);
+  if (decision.decree) {
+    (w.acts ??= []).push({
+      id: decision.decree,
+      actor: c.id,
+      at: w.at,
+      title: decision.title,
+    });
+    log(w, c.id, "Подписан указ. " + decision.title + ".", "reform");
+  }
   const continued = stage !== e.stage;
   if (!continued) w.pending = null;
   const changes = Object.entries(effects(ctx)).flatMap(([label, value]) => {
@@ -961,23 +1009,24 @@ export function sceneReady(w: World, kind: string, cooldown: number) {
 function markScene(w: World, e: Event) {
   (w.sceneCooldown ??= {})[w.opts.player + "-" + (e.scenario ?? e.kind)] = w.at;
 }
-export function validStory(e: Event) {
+export function validStory(e: Event, w: World) {
   if (e.kind !== "story")
     return (
       !e.scenario &&
       (!e.stage ||
         (e.kind === "offer" && ["council", "privileges"].includes(e.stage)))
     );
-  const story = e.scenario && stories[e.scenario];
+  const story = e.scenario && allStories[e.scenario];
   if (
     !story ||
-    !Object.hasOwn(stories, e.scenario!) ||
+    !Object.hasOwn(allStories, e.scenario!) ||
+    Object.hasOwn(peterStories, e.scenario!) !== (w.campaign === "peter") ||
     (story.target && !e.target)
   )
     return false;
   if (!e.stage) return true;
   return (
-    (["land-register", "missing-envoy"].includes(e.scenario!) &&
+    (["land-register", "missing-envoy", "peter-winter"].includes(e.scenario!) &&
       e.stage === "testimony") ||
     (e.scenario === "ford-passage" &&
       ["concessions", "consultation"].includes(e.stage))
@@ -986,6 +1035,14 @@ export function validStory(e: Event) {
 export function contextualScene(w: World) {
   if (w.pending || w.opts.events === "Отключены") return;
   if (openFollowUp(w)) return;
+  if (w.campaign === "peter") {
+    const e = historicalEvent(
+      w,
+      (id) => w.sceneCooldown?.[w.opts.player + "-" + id] !== undefined,
+    );
+    if (e) open(w, e);
+    return;
+  }
   if (w.at - start < 120) return;
   if (w.at % 12 !== 3) {
     if (w.at % 12 === 1 || w.at % 12 === 7) openStory(w);
@@ -1069,12 +1126,12 @@ function openFollowUp(w: World) {
     log(
       w,
       item.actor,
-      "Разбор межевых книг прекращён: волость перешла под другую власть.",
+      "Продолжение дела прекращено: провинция перешла под другую власть.",
       "territory",
     );
     return false;
   }
-  const story = stories[item.scenario];
+  const story = allStories[item.scenario];
   open(w, {
     kind: "story",
     scenario: item.scenario,

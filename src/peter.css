@@ -1,0 +1,518 @@
+.peter-menu,
+.peter-game {
+  --navy: #102528;
+  --panel: #172f32;
+  --stroke: #546161;
+  --ivory: #eae1ce;
+  --copper: #cf9d6b;
+  --light-muted: #b8c2b7;
+  color: var(--ivory);
+  background: var(--navy);
+}
+.peter-menu {
+  position: relative;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  isolation: isolate;
+  overflow: hidden;
+}
+.peter-menu-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 39%;
+  background: #202b29;
+}
+.peter-menu-art img {
+  display: block;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+  filter: saturate(0.77) brightness(0.8);
+}
+.peter-menu-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, var(--navy), transparent 37%),
+    linear-gradient(0deg, #102528d9, transparent 33%);
+}
+.peter-menu-content {
+  position: relative;
+  margin: auto 0 auto clamp(2rem, 9vw, 12rem);
+  padding: 2rem 0;
+  width: min(31rem, 81vw);
+}
+.peter-menu-content > svg {
+  color: var(--copper);
+  margin-bottom: 0.9rem;
+}
+.peter-overline,
+.peter-menu-version,
+.peter-edition,
+.peter-prologue small {
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  color: var(--copper);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.peter-menu h1 {
+  color: var(--ivory);
+  font-size: clamp(4rem, 8.5vw, 8.3rem);
+  line-height: 0.8;
+  margin: 0.4rem 0 1.4rem;
+  font-weight: 500;
+}
+.peter-menu-date {
+  color: var(--light-muted);
+  font-size: 1.08rem;
+  margin-bottom: 1.45rem;
+}
+.peter-menu nav {
+  display: grid;
+  gap: 0.55rem;
+  max-width: 23rem;
+}
+.peter-menu nav > button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 3rem;
+  background: #152a2bef;
+  border-color: #70827b;
+}
+.peter-menu .gold {
+  background: #d9b985;
+  border-color: #f1d4a7;
+  color: #172321;
+}
+.peter-menu-links {
+  display: flex;
+  gap: 0.7rem;
+}
+.peter-menu-links button {
+  background: transparent;
+  border-color: transparent;
+  padding-inline: 0;
+  margin-right: 0.8rem;
+}
+.peter-menu-version {
+  display: block;
+  margin-top: 1.5rem;
+  color: #a7aca5;
+}
+.peter-game {
+  --bg: var(--navy);
+  --ink: var(--ivory);
+  --muted: var(--light-muted);
+  --gold: var(--copper);
+  --line: var(--stroke);
+  --paper: #eee4ce;
+  --paper-ink: #232d29;
+  --paper-muted: #4e5950;
+  --folio-edge: #ba9b74;
+  --accent: #6f886c;
+}
+.peter-game.era-court {
+  --navy: #252632;
+  --panel: #343344;
+  --copper: #d7ae81;
+  --accent: #93819a;
+}
+.peter-game.era-enlightenment {
+  --navy: #243027;
+  --panel: #323e32;
+  --paper: #f1e8d1;
+  --accent: #83935b;
+}
+.peter-game.era-empire {
+  --navy: #292e38;
+  --panel: #373c47;
+  --accent: #838d9b;
+}
+.peter-game.era-industry {
+  --navy: #302b26;
+  --panel: #3b322c;
+  --paper: #eae3d4;
+  --accent: #a68663;
+}
+.peter-game.era-war {
+  --navy: #292c27;
+  --panel: #383d35;
+  --paper: #dfddcd;
+  --accent: #9b9c72;
+}
+.peter-game.era-postwar {
+  --navy: #232c32;
+  --panel: #313d43;
+  --paper: #e3e5db;
+  --accent: #789197;
+}
+.peter-game.era-modern {
+  --navy: #172c39;
+  --panel: #263c46;
+  --paper: #e8ebe3;
+  --accent: #739a9d;
+}
+.peter-game .story-mast {
+  background: var(--panel);
+  border-color: var(--stroke);
+  padding-inline: 1.35rem;
+  min-height: 4.65rem;
+}
+.peter-game .story-mast .brand {
+  flex: 0 1 min(19rem, 25vw);
+}
+.peter-game .story-mast .brand span {
+  font-size: clamp(1.08rem, 1.7vw, 1.75rem);
+  line-height: 1.03;
+}
+.peter-game .story-mast .brand svg {
+  flex-shrink: 0;
+  color: var(--copper);
+}
+.peter-game .story-status .status-item {
+  border-color: #8e9a8f38;
+  background: #10252861;
+}
+.peter-game .status-item strong {
+  color: var(--ivory);
+}
+.peter-game .story-shell {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  background: radial-gradient(ellipse at 50% 0%, var(--panel), var(--navy) 70%);
+}
+.peter-nav {
+  display: flex;
+  justify-content: center;
+  border-bottom: 1px solid var(--stroke);
+  background: var(--navy);
+  gap: clamp(0.1rem, 2vw, 2rem);
+  padding-inline: 0.8rem;
+}
+.peter-game .peter-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.8rem;
+  padding: 0.25rem clamp(0.5rem, 2vw, 1.3rem);
+  color: var(--light-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+.peter-game .peter-nav button[aria-current] {
+  border-bottom-color: var(--copper);
+  color: var(--ivory);
+  background: #b3a48c17;
+}
+.peter-game .story-center {
+  padding: 0 clamp(0.8rem, 3vw, 3rem) 1.3rem;
+  background: transparent;
+  overflow: auto;
+  min-width: 0;
+}
+.peter-game .peter-story,
+.peter-game .peter-codex {
+  width: min(100%, 59rem);
+  margin-inline: auto;
+}
+.peter-edition {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.2rem 0 0.8rem;
+}
+.peter-prologue {
+  color: var(--ivory);
+  display: flex;
+  align-items: center;
+  gap: 1.6rem;
+  padding: 0.9rem 1.6rem;
+  margin-bottom: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--stroke);
+}
+.peter-prologue .historical-portrait {
+  width: 5.6rem;
+  height: 6rem;
+}
+.peter-prologue h1 {
+  margin: 0.12rem 0 0.35rem;
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1;
+}
+.peter-prologue p {
+  margin: 0;
+  line-height: 1.45;
+  color: var(--light-muted);
+}
+.peter-game .narrative-event {
+  background: var(--paper);
+  color: var(--paper-ink);
+  padding: clamp(1.3rem, 3vw, 2.5rem);
+  border: 1px solid #e6d6b8;
+  box-shadow: 0 12px 36px #061a1e57;
+  width: 100%;
+}
+.peter-game .narrative-caption {
+  color: var(--paper-muted);
+  border-bottom: 1px solid var(--folio-edge);
+  padding-block: 0 0.7rem;
+}
+.peter-game .narrative-heading {
+  margin-block: 1rem 0.8rem;
+}
+.peter-game .narrative-heading h2 {
+  color: var(--paper-ink);
+  font-size: clamp(2.3rem, 4.5vw, 4rem);
+  line-height: 1.06;
+}
+.peter-game .narrative-heading small,
+.peter-game .narrative-heading strong,
+.peter-game .scene-premise,
+.peter-game .scene-lead-quote,
+.peter-game .dialogue-line p,
+.peter-game .dialogue-byline strong,
+.peter-game .narrative-actions h3 {
+  color: var(--paper-ink);
+}
+.peter-game .scene-premise {
+  max-width: 66ch;
+  font-size: 1.05rem;
+  line-height: 1.55;
+}
+.peter-game .scene-lead-quote {
+  border-left-color: var(--accent);
+}
+.peter-game .dialogue-byline small,
+.peter-game .dialogue-cue,
+.peter-game .scene-facts dt,
+.peter-game .episode-history > summary {
+  color: var(--paper-muted);
+}
+.peter-game .scene-facts dd {
+  color: var(--paper-ink);
+}
+.peter-game .dialogue-line {
+  border-color: #a7977885;
+  column-gap: 0.95rem;
+}
+.peter-game .dialogue-line .court-portrait {
+  width: 3.9rem;
+  height: 4.2rem;
+}
+.historical-portrait {
+  object-fit: cover;
+  object-position: center 22%;
+}
+.peter-game .turn-summary {
+  color: #4a544d;
+  padding: 0.45rem 0.65rem;
+  background: #d2ccba;
+}
+.peter-game .narrative-actions .scene-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+.peter-game .narrative-actions .scene-choices button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  column-gap: 0.85rem;
+  min-height: 3.45rem;
+  flex: none;
+  row-gap: 0.25rem;
+  border: 1px solid #887e69;
+  background: #e3dcc9;
+  color: var(--paper-ink);
+  text-align: left;
+  padding: 0.6rem 0.85rem;
+  box-shadow: none;
+}
+.peter-game .narrative-actions .scene-choices .gold {
+  background: #d4d8bf;
+  border-color: #778168;
+}
+.peter-game .narrative-actions .scene-choices button:hover:not(:disabled) {
+  background: #c4ccaf;
+  color: var(--paper-ink);
+}
+.peter-game .narrative-actions .scene-choices button small {
+  color: var(--paper-muted);
+  line-height: 1.38;
+}
+.peter-game .peter-interlude,
+.peter-codex {
+  margin-top: 1.2rem;
+  padding: clamp(1.05rem, 3vw, 2.3rem);
+  border: 1px solid var(--stroke);
+  background: var(--panel);
+}
+.peter-interlude h1,
+.peter-codex h1 {
+  font-size: clamp(1.95rem, 4vw, 3.2rem);
+  margin: 0 0 0.8rem;
+}
+.peter-game .peter-interlude .dialogue-line p,
+.peter-game .peter-interlude .dialogue-byline strong {
+  color: var(--ivory);
+}
+.peter-game .peter-interlude .dialogue-byline small {
+  color: var(--light-muted);
+}
+.peter-game .narrative-event .episode-history .scene-receipt {
+  background: #d8d4bd;
+  border-color: var(--folio-edge);
+  color: var(--paper-ink);
+}
+.peter-game .narrative-event .episode-history .scene-receipt > header small,
+.peter-game .narrative-event .episode-history .scene-receipt summary,
+.peter-game
+  .narrative-event
+  .episode-history
+  .scene-receipt
+  .scene-answer
+  small {
+  color: var(--paper-muted);
+}
+.peter-game .narrative-event .episode-history .scene-receipt h3 {
+  color: var(--paper-ink);
+}
+.peter-game .narrative-event .episode-history .scene-receipt details {
+  background: #f2e8d1;
+}
+.peter-dispatch {
+  margin-top: 1rem;
+}
+.peter-dispatch button {
+  margin: 0.2rem 0.4rem 0.2rem 0;
+}
+.peter-dispatch textarea {
+  width: 100%;
+  min-height: 4rem;
+}
+.peter-game .peter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+.peter-game .peter-tabs [aria-pressed="true"] {
+  border-color: var(--copper);
+  color: var(--ivory);
+}
+.peter-biography {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.2rem;
+  margin-top: 0.9rem;
+}
+.peter-biography .court-portrait {
+  width: 6rem;
+  height: 7rem;
+  flex-shrink: 0;
+}
+.peter-biography h2 {
+  margin: 0.25rem 0 0.65rem;
+}
+.peter-realm-list {
+  list-style: none;
+  padding: 0;
+}
+.peter-realm-list li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--stroke);
+}
+.peter-realm-list span {
+  color: var(--light-muted);
+  margin-top: 0.15rem;
+}
+.act-signed {
+  color: #94cb92;
+}
+.peter-game .peter-codex .scene-facts dt {
+  color: var(--light-muted);
+}
+.peter-game .peter-codex .scene-facts dd {
+  color: var(--ivory);
+}
+.peter-game .story-turnbar {
+  background: var(--panel);
+  border-color: var(--stroke);
+  justify-content: center;
+  padding: 0.55rem 1rem;
+  gap: 1rem;
+}
+.peter-game .story-turnbar .time-controls {
+  margin-left: 0;
+}
+.peter-game .story-turnbar select {
+  border-color: var(--stroke);
+}
+.peter-game .gold {
+  background: #dac39b;
+  border-color: #f1dbb0;
+  color: #182821;
+}
+@media (max-width: 800px) {
+  .peter-game .story-mast .brand {
+    display: none;
+  }
+  .peter-game .story-mast {
+    padding-inline: 0.45rem;
+  }
+  .peter-game .peter-nav {
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+  .peter-game .peter-nav button {
+    gap: 0.3rem;
+  }
+  .peter-game .peter-nav button svg {
+    display: none;
+  }
+  .peter-menu-art {
+    inset-inline-start: 24%;
+    opacity: 0.57;
+  }
+  .peter-menu-content {
+    margin-left: clamp(1.2rem, 6vw, 3rem);
+  }
+}
+@media (max-width: 480px) {
+  .peter-prologue {
+    padding: 0.68rem 0.75rem;
+    gap: 0.8rem;
+  }
+  .peter-prologue .court-portrait {
+    width: 3.9rem;
+    height: 4.35rem;
+  }
+  .peter-game .peter-nav button {
+    font-size: 0.79rem;
+  }
+  .peter-edition {
+    font-size: 0.6rem;
+  }
+}
+
+body[data-campaign="peter"] .modal {
+  background: #223739;
+  border-color: #929c87;
+  color: #eae1ce;
+}
+body[data-campaign="peter"] .modal > header {
+  background: #1a2f32;
+  border-color: #687b72;
+}

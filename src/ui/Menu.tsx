@@ -1,49 +1,46 @@
 import { useState } from "react";
-import { scenario, date, catalog, fmt, byId } from "../game/catalog.ts";
-import { basic } from "../game/world.ts";
-import { difficultyNames, modes } from "../game/model.ts";
-import type { Options, World } from "../game/model.ts";
-import { Icon, Modal, Rose, Seal, Pair, exportWorld } from "./shared.tsx";
+import { date, catalog, fmt, byId } from "../game/catalog.ts";
+import { difficultyNames } from "../game/model.ts";
+import type { World } from "../game/model.ts";
+import { Icon, Modal, Rose, exportWorld } from "./shared.tsx";
 import type { Init, Prefs, Slot } from "./shared.tsx";
 import type { Template } from "./Management.tsx";
 export function Menu({
   show,
   latest,
   load,
+  newGame,
+  busy,
 }: {
   show: (s: string) => void;
   latest?: Slot;
   load: () => void;
+  newGame: () => void;
+  busy: boolean;
 }) {
   return (
-    <main className="mainmenu">
-      <div className="painting" />
-      <div className="menu-shade" />
-      <header className="menu-top">
-        <span>
-          <Rose size={34} /> ХРОНИКИ ДЕРЖАВ
-        </span>
-        <small>ИЗДАНИЕ ДЛЯ WINDOWS &nbsp; / &nbsp; v0.4.0</small>
-      </header>
-      <div className="menu-content">
-        <div className="wordmark">
-          <div className="ruleorn">
-            <i />✧<i />
-          </div>
-          <h1>Chronos</h1>
-          <div className="subtitle">EMPIRES OF HISTORY</div>
-        </div>
+    <main className="peter-menu">
+      <div className="peter-menu-art">
+        <img
+          src="/portraits/peter.jpg"
+          alt="Пётр I. Портрет Годфри Неллера, 1698"
+        />
+      </div>
+      <div className="peter-menu-content">
+        <Rose size={48} />
+        <p className="peter-overline">Chronos · Empires of History</p>
+        <h1>
+          Эпоха
+          <br />
+          Петра
+        </h1>
+        <p className="peter-menu-date">Москва, 1 января 1705 года</p>
         <nav aria-label="Главное меню">
-          <button
-            className="gold menu-primary"
-            onClick={() => show("Новая кампания")}
-          >
-            <Icon name="quill" />
-            Новая кампания
-            <Icon name="arrow" />
+          <button className="gold" disabled={busy} onClick={newGame}>
+            Новая игра <Icon name="arrow" />
           </button>
           <button
-            disabled={!latest}
+            disabled={!latest || busy}
             title={
               latest
                 ? latest.title + " · " + date(latest.at)
@@ -51,192 +48,19 @@ export function Menu({
             }
             onClick={load}
           >
-            <Icon name="play" />
-            Продолжить игру
+            Продолжить игру <Icon name="play" />
           </button>
-          {[
-            ["Загрузить сохранение", "folder"],
-            ["Исторические сценарии", "book"],
-            ["Песочница", "compass"],
-          ].map(([t, ic]) => (
-            <button key={t} onClick={() => show(t)}>
-              <Icon name={ic} />
-              {t}
-            </button>
-          ))}
-          <div className="menu-secondary">
-            {[
-              ["Настройки", "gear"],
-              ["Энциклопедия", "book"],
-              ["Модификации", "layers"],
-              ["Выход", "exit"],
-            ].map(([t, ic]) => (
-              <button key={t} onClick={() => show(t)}>
-                <Icon name={ic} size={15} />
-                {t}
-              </button>
-            ))}
+          <button onClick={() => show("Загрузить сохранение")}>
+            Архив кампаний <Icon name="folder" />
+          </button>
+          <div className="peter-menu-links">
+            <button onClick={() => show("Настройки")}>Настройки</button>
+            <button onClick={() => show("Выход")}>Выход</button>
           </div>
         </nav>
-      </div>
-      <div className="art-credit">
-        <span>Новгородский торг</span>
-        <small>А. М. Васнецов · 1908–1909</small>
-      </div>
-      <div className="menu-footer">
-        <span>ОДНОПОЛЬЗОВАТЕЛЬНАЯ СТРАТЕГИЯ</span>
-        <span>❖</span>
-        <span>ЛОКАЛЬНАЯ КАМПАНИЯ</span>
+        <small className="peter-menu-version">Windows x64 · Версия 0.6.0</small>
       </div>
     </main>
-  );
-}
-export function Setup({
-  sandbox,
-  initialDifficulty,
-  create,
-  close,
-  busy,
-}: {
-  sandbox: boolean;
-  initialDifficulty: string;
-  create: (o: Options) => void;
-  close: () => void;
-  busy: boolean;
-}) {
-  const [o, set] = useState<Options>({
-    ...basic,
-    seed: crypto.getRandomValues(new Uint32Array(1))[0],
-    difficulty: sandbox
-      ? "Песочница"
-      : difficultyNames.includes(initialDifficulty as Options["difficulty"])
-        ? (initialDifficulty as Options["difficulty"])
-        : "Нормальная",
-    mode: sandbox ? "Режим режиссёра" : "Исторический реализм",
-  });
-  const update = <K extends keyof Options>(k: K, v: Options[K]) =>
-    set({ ...o, [k]: v });
-  const d = scenario.find((c) => c.id === o.player)!;
-  return (
-    <Modal title={sandbox ? "Песочница" : "Новая кампания"} close={close} wide>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!busy) create(o);
-        }}
-      >
-        <div className="scenario-hero">
-          <div>
-            <small>СРЕДНЕВЕКОВЬЕ &nbsp; / &nbsp; 1 МАРТА 1400</small>
-            <h2>От Новгорода до империи</h2>
-          </div>
-        </div>
-        <div className="form-grid">
-          <label>
-            Держава
-            <select
-              value={o.player}
-              onChange={(e) => update("player", e.target.value)}
-            >
-              {scenario.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Режим симуляции
-            <select
-              value={o.mode}
-              onChange={(e) =>
-                update("mode", e.target.value as Options["mode"])
-              }
-            >
-              {modes.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Имя правителя
-            <input
-              maxLength={55}
-              placeholder={d.ruler}
-              value={o.name}
-              onChange={(e) => update("name", e.target.value)}
-            />
-          </label>
-          <label>
-            Династия
-            <input
-              maxLength={55}
-              placeholder={d.house + " · можно указать Скалицкие"}
-              value={o.house}
-              onChange={(e) => update("house", e.target.value)}
-            />
-          </label>
-          <label>
-            Сложность
-            <select
-              value={o.difficulty}
-              onChange={(e) =>
-                update("difficulty", e.target.value as Options["difficulty"])
-              }
-            >
-              {difficultyNames.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Случайные события
-            <select
-              value={o.events}
-              onChange={(e) =>
-                update("events", e.target.value as Options["events"])
-              }
-            >
-              {["Редкие", "Обычные", "Частые", "Отключены"].map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Конечный год
-            <input
-              type="number"
-              min="1401"
-              max="3000"
-              required
-              value={o.endYear || ""}
-              onChange={(e) => update("endYear", +e.target.value)}
-            />
-          </label>
-          <label>
-            Seed мира
-            <input
-              type="number"
-              min="0"
-              max="4294967295"
-              required
-              value={o.seed}
-              onChange={(e) => update("seed", +e.target.value)}
-            />
-          </label>
-        </div>
-        <p className="muted">
-          Пустые поля имени и династии используют персонажа сценария.
-          Новгородский посадник — собирательный образ. Сложность меняет расходы
-          всех держав на −9%, −4%, 0%, +7% или +15%.
-        </p>
-        <button disabled={busy} className="gold" type="submit">
-          <Icon name="flag" />
-          Начать кампанию
-          <Icon name="arrow" />
-        </button>
-      </form>
-    </Modal>
   );
 }
 export function Settings({
@@ -604,35 +428,6 @@ export function Mods({
           </button>
         </div>
       ))}
-    </Modal>
-  );
-}
-export function Scenario({
-  start,
-  close,
-}: {
-  start: () => void;
-  close: () => void;
-}) {
-  return (
-    <Modal title="Исторические сценарии" close={close}>
-      <div className="scenario-hero">
-        <div>
-          <small>1 МАРТА 1400</small>
-          <h2>От Новгорода до империи</h2>
-        </div>
-      </div>
-      <p>
-        Торговая республика на Волхове выбирает своё будущее. У веча есть казна,
-        северные владения и торговые связи. Дальнейшая история зависит от
-        решений совета и соседних держав.
-      </p>
-      <Pair name="Игровой мир" value="17 держав · 37 провинций" />
-      <Pair name="Начальная казна Новгорода" value="18 500 ₽" />
-      <button className="gold" onClick={start}>
-        <Seal />
-        Выбрать державу
-      </button>
     </Modal>
   );
 }
