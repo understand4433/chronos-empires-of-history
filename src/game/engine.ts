@@ -1,3 +1,5 @@
+import { audience } from "./audience.ts";
+import { resolveOrder } from "./orders.ts";
 import { demographicPhase, regionalDemography } from "./demography.ts";
 import { ageAt } from "./turn.ts";
 import {
@@ -751,6 +753,46 @@ export function apply(w: World, input: Command) {
     throw Error("Рассмотрите событие совета");
   if (!lands(w, c.id).length && cmd.type !== "switch")
     throw Error("Выберите другую державу");
+  if (cmd.type === "order" || cmd.type === "audience") {
+    if (w.turn?.status === "running")
+      throw Error(
+        "Приостановите расчёт и завершите текущий период перед новой аудиенцией.",
+      );
+    const brief = cmd.type === "audience" ? audience(w, cmd.role) : null;
+    const proposal =
+      cmd.type === "order" ? resolveOrder(w, cmd.text) : brief?.order;
+    const accepted = cmd.type === "order" || cmd.accept;
+    const before = w.journal.length;
+    let result = "Совет отложен. Действующая политика сохранена.";
+    if (accepted) {
+      if (!proposal) throw Error(brief?.blocked || "Указ недоступен");
+      apply(w, proposal.command);
+      result = w.journal
+        .slice(before)
+        .map((e) => e.text)
+        .join(" ")
+        .slice(0, 1600);
+    } else w.rev++;
+    (w.audiences ??= []).push({
+      at: w.at,
+      actor: c.id,
+      after: w.journal.length,
+      before,
+      ...(cmd.type === "audience" && brief
+        ? { role: cmd.role, speaker: brief.name, tenure: brief.seat }
+        : {}),
+      input:
+        cmd.type === "order"
+          ? cmd.text
+          : accepted
+            ? "Утвердить предложение"
+            : "Оставить политику",
+      counsel: (brief?.speech || proposal?.title || "").slice(0, 1600),
+      result,
+      accepted,
+    });
+    return w;
+  }
   switch (cmd.type) {
     case "note":
       log(w, c.id, "Запись советника: " + cmd.text);
@@ -1067,6 +1109,14 @@ export function validate(raw: unknown): World {
       )
         throw Error("Неверный финансовый баланс");
   }
+  for (const entry of w.audiences ?? [])
+    if (
+      !w.countries[entry.actor] ||
+      entry.after > w.journal.length ||
+      (entry.before ?? 0) > entry.after ||
+      entry.at > w.at
+    )
+      throw Error("Повреждена история аудиенций");
   for (const entry of w.journal)
     if (
       !w.countries[entry.actor] ||

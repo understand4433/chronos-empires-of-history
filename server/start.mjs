@@ -1,3 +1,5 @@
+import { apply } from "../src/game/engine.ts";
+import { resolveOrder } from "../src/game/orders.ts";
 import { readUsage } from "./usage.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -136,6 +138,32 @@ const app = http.createServer(async (req, res) => {
         }
         case "new":
           return json(db.newCampaign(b));
+        case "order-preview": {
+          const { id, rev, text } = z
+            .object({
+              id: z.string(),
+              rev: z.number().int(),
+              text: z.string().trim().min(2).max(800),
+            })
+            .parse(b);
+          const w = db.load(id);
+          if (w.rev !== rev)
+            throw Error("Кампания обновилась. Повторите разбор.");
+          if (w.pending || w.turn?.status === "running")
+            throw Error(
+              "Сначала разрешите событие или завершите текущий период.",
+            );
+          const draft = resolveOrder(w, text);
+          const after = w.journal.length;
+          apply(w, draft.command); // In-memory trial of the same command. SQLite is not written.
+          return json({
+            ...draft,
+            forecast: w.journal
+              .slice(after)
+              .map((e) => e.text)
+              .join(" "),
+          });
+        }
         case "command":
           return json(db.change(b.id, b.rev, b.cmd));
         case "save":

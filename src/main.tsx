@@ -1,6 +1,5 @@
 import { StateCouncil } from "./ui/StateCouncil.tsx";
 import { Report, TimeScreen } from "./ui/Chronicle.tsx";
-import { eventBrief } from "./game/eventBrief.ts";
 import "./chronicle.css";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -12,9 +11,8 @@ import {
   realmColor,
   realmTitle,
 } from "./game/catalog.ts";
-import { metric, plan } from "./game/world.ts";
-import { eventChoices } from "./game/politics.ts";
-import { ageAt, turnView } from "./game/turn.ts";
+import { metric } from "./game/world.ts";
+import { turnView } from "./game/turn.ts";
 import type { World, Command } from "./game/model.ts";
 import {
   Menu,
@@ -25,24 +23,15 @@ import {
   Encyclopedia,
   Scenario,
 } from "./ui/Menu.tsx";
-import { Counsel } from "./ui/Counsel.tsx";
 import { Atlas } from "./ui/Atlas.tsx";
 import { Management } from "./ui/Management.tsx";
 import type { Template } from "./ui/Management.tsx";
-import { Portrait } from "./ui/Portrait.tsx";
-import {
-  api,
-  Icon,
-  Modal,
-  Rose,
-  Seal,
-  native,
-  sectionGroups,
-  navIcons,
-  Pair,
-} from "./ui/shared.tsx";
+import { Story, ReignPanel } from "./ui/Story.tsx";
+import { Governance } from "./ui/Governance.tsx";
+import { api, Icon, Modal, Rose, Seal, native } from "./ui/shared.tsx";
 import type { Slot, Init, Prefs } from "./ui/shared.tsx";
 import "./style.css";
+import "./story.css";
 const duration = (n: number): string =>
   n > 12 && n % 12 !== 0
     ? duration(n - (n % 12)) + " " + duration(n % 12)
@@ -95,7 +84,9 @@ function App() {
     [fatal, setFatal] = useState(""),
     [w, setW] = useState<World | null>(null),
     [modal, setModal] = useState(""),
-    [section, setSection] = useState("Атлас"),
+    [section, setSection] = useState("История"),
+    [storyFocus, setStoryFocus] = useState(0),
+    [storyReport, setStoryReport] = useState(0),
     [selected, pick] = useState("nov0"),
     [secret, setSecret] = useState(""),
     [busy, setBusy] = useState(false),
@@ -152,12 +143,18 @@ function App() {
     setMsg("");
     setW(world);
     setModal("");
-    setSection("Атлас");
+    setSection("История");
+    setStoryFocus(0);
     pick(world.countries[world.opts.player].capital);
     autoBeforeEvent.current = false;
     setAuto(false);
     setNav(false);
   }
+  const focusStory = () => {
+    setSection("История");
+    setStoryFocus((n) => n + 1);
+    setNav(false);
+  };
   async function openModal(s: string) {
     setAuto(false);
     setModal(s);
@@ -196,12 +193,13 @@ function App() {
       setW(next);
       if (cmd.type === "switch") {
         pick(next.countries[next.opts.player].capital);
-        open("Атлас");
+        open("История");
       }
       if (next.pending) {
         if (cmd.type === "turn") autoBeforeEvent.current = auto;
         setAuto(false);
-        setModal("Совет");
+        setModal("");
+        focusStory();
       } else if (cmd.type === "event") {
         setModal("");
         if (autoBeforeEvent.current && next.remaining > 0) {
@@ -212,7 +210,8 @@ function App() {
       if (next.reports.length > w.reports.length) {
         setAuto(false);
         autoBeforeEvent.current = false;
-        setModal("Доклад");
+        setModal("");
+        focusStory();
         setMsg("");
         return;
       }
@@ -252,6 +251,8 @@ function App() {
               (view ? ". Прошло " + duration(view.elapsed) : "") +
               ". Доклад сохранён в летописи.",
           );
+      } else if (cmd.type === "audience" || cmd.type === "order") {
+        setMsg("");
       } else if (cmd.type !== "event")
         notify(next.journal.at(-1)?.text || "Решение принято.");
     });
@@ -324,7 +325,6 @@ function App() {
   }, [w, modal]);
   const c = w?.countries[w.opts.player],
     m = w && c ? metric(w, c) : null,
-    b = w && c ? plan(w, c) : null,
     r = c?.people[c.ruler],
     v = w ? turnView(w) : null,
     canContinue =
@@ -376,50 +376,66 @@ function App() {
     );
   return (
     <>
-      {!w || !c || !m || !b || !r ? (
+      {!w || !c || !m || !r ? (
         <Menu
           show={openModal}
           latest={latest}
           load={() => latest && void loadSlot(latest)}
         />
       ) : (
-        <main className="game" aria-busy={busy}>
-          <header className="mast">
+        <main className="game story-game" aria-busy={busy}>
+          <header className="mast story-mast">
             <div className="brand">
-              <Rose size={38} />
+              <Rose size={33} />
               <span>Chronos</span>
             </div>
-            <div className="realm">
-              <Seal
-                color={realmColor(c)}
-                symbol={c.insignia?.symbol}
-                pattern={c.insignia?.pattern}
-              />
-              <div>
-                <small>ДЕРЖАВА</small>
-                <strong>{c.name}</strong>
-              </div>
-            </div>
-            <div className="ribbon">
+            <div className="story-status">
+              <button
+                className="date status-item"
+                onClick={() => open("Летопись")}
+              >
+                <Icon name="clock" />
+                <span>
+                  <small>Дата</small>
+                  <strong>{date(w.at)}</strong>
+                </span>
+              </button>
+              <button
+                className="ruler-status status-item"
+                onClick={() => open("Династия")}
+              >
+                <Icon name="crown" />
+                <span>
+                  <small>{realmTitle(c)}</small>
+                  <strong>{r.name}</strong>
+                </span>
+              </button>
               {[
-                ["coins", "Казна", fmt(c.cash) + " ₽"],
-                ["scale", "Долг", fmt(c.debt) + " ₽"],
-                ["people", "Население", fmt(m.pop)],
-                ["crown", "Стабильность", fmt(c.stability) + "/100"],
-                ["flag", "Авторитет", fmt(c.authority)],
-                ["shield", "Мощь", fmt(c.power)],
-              ].map(([ic, k, v]) => (
-                <div key={k}>
-                  <Icon name={ic} />
+                ["coins", "Казна", fmt(c.cash) + " ₽", "Бюджет"],
+                ["people", "Население", fmt(m.pop), "Население"],
+                [
+                  "scale",
+                  "Стабильность",
+                  fmt(c.stability) + "/100",
+                  "Паспорт державы",
+                ],
+                ["shield", "Военная мощь", fmt(c.power), "Оборона"],
+              ].map(([icon, label, value, destination]) => (
+                <button
+                  key={label}
+                  className="status-item"
+                  onClick={() => open(destination)}
+                >
+                  <Icon name={icon} />
                   <span>
-                    <small>{k}</small>
-                    <b>{v}</b>
+                    <small>{label}</small>
+                    <strong>{value}</strong>
                   </span>
-                </div>
+                </button>
               ))}
             </div>
             <button
-              className="iconbtn"
+              className="iconbtn campaign-toggle"
               title="Меню кампании"
               aria-label="Меню кампании"
               onClick={() => openModal("Меню кампании")}
@@ -427,37 +443,74 @@ function App() {
               <Icon name="menu" />
             </button>
           </header>
-          <div className="gamebody">
-            <aside className={"sidebar " + (nav ? "expanded" : "")}>
-              <button
-                className={
-                  "navitem atlas-nav " + (section === "Атлас" ? "on" : "")
-                }
-                onClick={() => open("Атлас")}
-              >
-                <Icon name="compass" />
-                Атлас Европы
-              </button>
-              <div className="navscroll">
-                {sectionGroups.map(([group, ...items]) => (
-                  <div key={group}>
-                    <small>{group}</small>
-                    {items.map((name) => (
-                      <button
-                        className={"navitem " + (section === name ? "on" : "")}
-                        key={name}
-                        onClick={() => open(name)}
-                      >
-                        <Icon name={navIcons[name]} size={16} />
-                        {name}
-                      </button>
-                    ))}
-                  </div>
-                ))}
+          <div
+            className={
+              "gamebody story-shell" +
+              (section === "История" ? " has-reign" : "")
+            }
+          >
+            <aside
+              className={"sidebar story-nav" + (nav ? " expanded" : "")}
+              aria-label="Основные разделы"
+            >
+              <div className="nav-realm">
+                <Seal
+                  color={realmColor(c)}
+                  symbol={c.insignia?.symbol}
+                  pattern={c.insignia?.pattern}
+                />
+                <span>{c.name}</span>
+              </div>
+              {[
+                ["История", "scroll"],
+                ["Атлас", "compass"],
+                ["Государство", "crown"],
+                ["Летопись", "book"],
+                ["Настройки", "gear"],
+              ].map(([name, icon]) => {
+                const current =
+                  name === "Государство"
+                    ? !["История", "Атлас", "Летопись"].includes(section)
+                    : section === name;
+                return (
+                  <button
+                    key={name}
+                    className={"navitem" + (current ? " on" : "")}
+                    aria-current={current ? "page" : undefined}
+                    onClick={() =>
+                      name === "Настройки"
+                        ? openModal("Меню кампании")
+                        : open(name)
+                    }
+                  >
+                    <Icon name={icon} />
+                    {name}
+                  </button>
+                );
+              })}
+              <div className="nav-era">
+                <span></span>Кампания 1400
               </div>
             </aside>
-            <div className="centerpane">
-              {section === "Атлас" ? (
+            <div className="centerpane story-center">
+              {section === "История" ? (
+                <Story
+                  key={w.id + w.opts.player}
+                  w={w}
+                  run={run}
+                  busy={busy}
+                  focus={storyFocus}
+                  prefs={init.prefs}
+                  secret={secret}
+                  notify={notify}
+                  report={(index) => {
+                    setStoryReport(index);
+                    void openModal("Доклад");
+                  }}
+                  packages={() => openModal("Государственный совет")}
+                  open={open}
+                />
+              ) : section === "Атлас" ? (
                 <Atlas
                   key={w.id + w.opts.player}
                   w={w}
@@ -465,160 +518,47 @@ function App() {
                   pick={pick}
                   open={open}
                 />
+              ) : section === "Государство" ? (
+                <Governance w={w} open={open} />
               ) : (
-                <Management
-                  key={w.id + w.opts.player + section}
-                  w={w}
-                  section={section}
-                  selected={selected}
-                  pick={pick}
-                  run={run}
-                  open={open}
-                  prefs={init.prefs}
-                  secret={secret}
-                  templates={mods}
-                  notify={notify}
-                />
+                <div className="nested-state">
+                  {section !== "Летопись" && (
+                    <button
+                      className="quiet back-state"
+                      onClick={() => open("Государство")}
+                    >
+                      <Icon name="back" size={15} /> К разделам государства
+                    </button>
+                  )}
+                  <Management
+                    key={w.id + w.opts.player + section}
+                    w={w}
+                    section={
+                      section === "Паспорт державы" ? "Государство" : section
+                    }
+                    selected={selected}
+                    pick={pick}
+                    run={run}
+                    open={open}
+                    prefs={init.prefs}
+                    secret={secret}
+                    templates={mods}
+                    notify={notify}
+                  />
+                </div>
               )}
             </div>
-            <aside className="council">
-              <div className="council-head">
-                <small>ПАЛАТА СОВЕТА</small>
-                <h2>Государев двор</h2>
-              </div>
-              <button className="ruler" onClick={() => open("Династия")}>
-                <Portrait seed={c.ruler} />
-                <div>
-                  <small>
-                    {c.insignia?.title ||
-                      (c.form.includes("еспублика")
-                        ? "Посадник"
-                        : realmTitle(c))}
-                  </small>
-                  <strong>{r.name}</strong>
-                  <em>{r.house}</em>
-                  <small>
-                    {ageAt(w, r)} лет · здоровье {fmt(r.health)}%
-                  </small>
-                </div>
-              </button>
-              <Pair
-                name="Управление / дипломатия"
-                value={fmt(r.skill) + " / " + fmt(r.diplomacy)}
-              />
-              <Pair
-                name="Преемник в семье"
-                value={c.heir === null ? "Не определён" : c.people[c.heir].name}
-              />
-              <div className="council-section">
-                <h3>
-                  <Icon name="scroll" />
-                  Повестка совета
-                </h3>
-                {w.pending ? (
-                  <button
-                    className="issue urgent"
-                    onClick={() => openModal("Совет")}
-                  >
-                    <strong>{w.pending.title}</strong>
-                    <small>Требуется решение</small>
-                  </button>
-                ) : (
-                  <button
-                    className="issue"
-                    onClick={() => openModal("Государственный совет")}
-                  >
-                    <strong>Государственный совет</strong>
-                    <small>
-                      Бюджет, развитие и строительство <span>→</span>
-                    </small>
-                  </button>
-                )}
-                <button className="issue" onClick={() => open("Бюджет")}>
-                  <strong>Государственная роспись</strong>
-                  <small>
-                    Годовой баланс{" "}
-                    <b className={b.income >= b.expense ? "positive" : "warn"}>
-                      {b.income >= b.expense ? "+" : ""}
-                      {fmt(b.income - b.expense)} ₽
-                    </b>
-                  </small>
-                </button>
-              </div>
-              <div className="council-section">
-                <h3>
-                  <Icon name="build" />
-                  Проекты <i>{c.projects.length}</i>
-                </h3>
-                {c.projects.slice(0, 3).map((t, i) => (
-                  <button
-                    className="proj-mini"
-                    key={i}
-                    onClick={() => open("Национальные проекты")}
-                  >
-                    <span>{t.name}</span>
-                    <progress value={t.done} max={t.months} />
-                  </button>
-                ))}
-                {!c.projects.length && (
-                  <button
-                    className="plain"
-                    onClick={() => open("Национальные проекты")}
-                  >
-                    Учредить первый проект →
-                  </button>
-                )}
-              </div>
-              <div className="council-section last">
-                <h3>
-                  <Icon name="book" />
-                  Последняя запись
-                </h3>
-                <small>{date(w.journal.at(-1)?.at || w.at)}</small>
-                <p>{w.journal.at(-1)?.text}</p>
-                <button className="plain" onClick={() => open("Летопись")}>
-                  Открыть летопись →
-                </button>
-              </div>
-            </aside>
+            {section === "История" && (
+              <ReignPanel w={w} open={open} pending={focusStory} />
+            )}
           </div>
-          <footer className="turnbar">
+          <footer className="turnbar story-turnbar">
             <button
               className="mobile-nav iconbtn"
               aria-label="Разделы державы"
               onClick={() => setNav(!nav)}
             >
               <Icon name="menu" />
-            </button>
-            <div className="date">
-              <Icon name="clock" />
-              <span>
-                <small>ИГРОВАЯ ДАТА</small>
-                <strong>{date(w.at)}</strong>
-              </span>
-            </div>
-            <div className="budgetmini">
-              <small>ГОДОВЫЕ ДОХОДЫ / РАСХОДЫ</small>
-              <b>
-                <span className="positive">+{fmt(b.income)}</span> / −
-                {fmt(b.expense)} ₽
-              </b>
-            </div>
-            <button
-              className="iconbtn"
-              title="Указы"
-              aria-label="Указы"
-              onClick={() => open("Государственные указы")}
-            >
-              <Icon name="quill" />
-            </button>
-            <button
-              className="iconbtn"
-              title="Доклады"
-              aria-label="Доклады"
-              onClick={() => open("Летопись")}
-            >
-              <Icon name="book" />
             </button>
             {v && (
               <div className="turn-progress" role="status">
@@ -713,7 +653,7 @@ function App() {
                 }
                 onClick={() =>
                   w.pending
-                    ? openModal("Совет")
+                    ? focusStory()
                     : canContinue
                       ? startScreen({
                           type: "turn",
@@ -733,7 +673,7 @@ function App() {
                 }
               >
                 {w.pending
-                  ? "Созвать совет"
+                  ? "К срочному решению"
                   : canContinue
                     ? "Продолжить ход · " + duration(v?.remaining || 0)
                     : w.at >= w.opts.endYear * 12
@@ -756,7 +696,6 @@ function App() {
           create={(o) =>
             job(async () => {
               enter(await api<World>("new", o));
-              setModal("Государственный совет");
             })
           }
         />
@@ -872,55 +811,12 @@ function App() {
         <Modal title="Государственный доклад" wide close={close}>
           <Report
             w={w}
-            r={w.reports[w.reports.length - 1]}
-            council={() => openModal("Государственный совет")}
+            r={w.reports[storyReport] ?? w.reports[w.reports.length - 1]}
+            council={() => {
+              close();
+              focusStory();
+            }}
           />
-        </Modal>
-      )}
-      {modal === "Совет" && w?.pending && (
-        <Modal title={w.pending.title} wide close={close}>
-          <div className="chron event-folio">
-            <header className="folio">
-              <small>Историческое событие · {date(w.at)}</small>
-              <h3>{eventBrief(w).actors}</h3>
-              <p>{w.pending.body}</p>
-            </header>
-            {v && (
-              <p className="turn-summary">
-                {date(v.start)} → {date(v.target)} · Ход приостановлен. Прошло{" "}
-                {duration(v.elapsed)}, осталось {duration(v.remaining)}.
-              </p>
-            )}
-            <blockquote>
-              <strong>Мнение советника</strong>
-              <p>{eventBrief(w).advice}</p>
-            </blockquote>
-            <Counsel
-              w={w}
-              task="event"
-              prefs={init.prefs}
-              secret={secret}
-              run={run}
-              notify={notify}
-            />
-            <div className="actions">
-              {eventChoices(w.pending.kind).map((s, i) => (
-                <button
-                  disabled={
-                    busy ||
-                    (i === 0 &&
-                      w.countries[w.opts.player].cash < eventBrief(w).cost)
-                  }
-                  className={i === 0 ? "gold" : ""}
-                  key={s}
-                  onClick={() => run({ type: "event", choice: i as 0 | 1 })}
-                >
-                  <strong>{s}</strong>
-                  <small>{eventBrief(w).effects[i]}</small>
-                </button>
-              ))}
-            </div>
-          </div>
         </Modal>
       )}
       {modal === "Выход" && (

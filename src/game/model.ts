@@ -255,6 +255,14 @@ export const turnState = z.object({
     })
     .optional(),
 });
+export const advisorRoles = [
+  "treasury",
+  "marshal",
+  "envoy",
+  "commons",
+  "scholar",
+] as const;
+export type AdvisorRole = (typeof advisorRoles)[number];
 export const schema = z.object({
   version: z.literal(2),
   id,
@@ -284,6 +292,23 @@ export const schema = z.object({
     }),
   ),
   reports: z.array(report),
+  audiences: z
+    .array(
+      z.object({
+        at: n.int(),
+        actor: id,
+        after: pos.int(),
+        before: pos.int().optional(),
+        role: z.enum(advisorRoles).optional(),
+        speaker: z.string().max(100).optional(),
+        tenure: pos.int().optional(),
+        input: z.string().max(800),
+        counsel: z.string().max(1600),
+        result: z.string().max(1600),
+        accepted: z.boolean(),
+      }),
+    )
+    .optional(),
   history: z.record(id, z.array(metric)),
   annual: z.record(id, z.record(z.string().regex(/^\d{4}$/), ledger)),
   treaties: z.array(
@@ -343,6 +368,15 @@ export type Ledger = z.infer<typeof ledger>;
 export type Metric = z.infer<typeof metric>;
 export type Options = z.infer<typeof options>;
 export const command = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("order"),
+    text: z.string().trim().min(2).max(800),
+  }),
+  z.object({
+    type: z.literal("audience"),
+    role: z.enum(advisorRoles),
+    accept: z.boolean(),
+  }),
   z.object({
     type: z.literal("turn"),
     months: n.int().min(1).max(1200).optional(),

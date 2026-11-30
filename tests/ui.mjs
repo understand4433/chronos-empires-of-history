@@ -74,7 +74,23 @@ try {
   await page.getByLabel("Seed мира").fill("54321");
   await page.getByLabel("Случайные события").selectOption("Отключены");
   await click("Начать кампанию");
-  await click("Сохранить политику");
+  await page
+    .getByRole("heading", { name: "История державы", exact: true })
+    .waitFor();
+  assert.deepEqual(
+    (await page.locator(".story-nav .navitem").allTextContents()).map((x) =>
+      x.trim(),
+    ),
+    ["История", "Атлас", "Государство", "Летопись", "Настройки"],
+  );
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: path.join(shots, "story.png") });
+  const primary = (s) =>
+    page
+      .locator(".sidebar")
+      .getByRole("button", { name: s, exact: true })
+      .click();
+  await primary("Атлас");
   await page.locator("path[data-province=nov0]").waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: path.join(shots, "atlas.png") });
@@ -83,13 +99,23 @@ try {
   await click("К столице");
   await page.getByLabel("Режим карты").selectOption("Культурный");
   await page.getByLabel("Режим карты").selectOption("Политический");
-  const nav = (s) =>
-    page
-      .locator(".sidebar")
-      .getByRole("button", { name: s, exact: true })
-      .click();
+  const nav = async (s) => {
+    if (["История", "Атлас", "Государство", "Летопись"].includes(s))
+      return primary(s);
+    await primary("Государство");
+    const name = s;
+    const group = page.locator(".state-group").filter({
+      has: page.getByRole("button", {
+        name,
+        exact: true,
+        includeHidden: true,
+      }),
+    });
+    await group.locator("summary").click();
+    await group.getByRole("button", { name, exact: true }).click();
+  };
   for (const s of [
-    "Государство",
+    "Паспорт державы",
     "Династия",
     "Государственное устройство",
     "Провинции и города",
@@ -108,7 +134,12 @@ try {
     "Летопись",
   ]) {
     await nav(s);
-    await page.getByRole("heading", { name: s, exact: true }).waitFor();
+    await page
+      .getByRole("heading", {
+        name: s === "Паспорт державы" ? "Государство" : s,
+        exact: true,
+      })
+      .waitFor();
   }
   await nav("Династия");
   await page.locator(".kin-node").first().click();
@@ -118,7 +149,7 @@ try {
   await page.getByLabel("Титул правителя").fill("Хранитель веча");
   await page.getByLabel("Геральдическая фигура").selectOption("tree");
   await click("Утвердить символику");
-  await page.locator(".ruler").getByText("Хранитель веча").waitFor();
+  await page.locator(".ruler-status").getByText("Хранитель веча").waitFor();
   await nav("Государственные указы");
   await page.getByText("Произвольное распоряжение государя").click();
   await page.locator("textarea").fill("Открыть школу");
@@ -129,9 +160,8 @@ try {
   await click("Завершить ход");
   await page.locator(".date strong").filter({ hasText: "Март 1401" }).waitFor();
   await page
-    .getByRole("heading", { name: "Государственный доклад", exact: true })
+    .getByRole("heading", { name: "Доклад за завершённый период", exact: true })
     .waitFor();
-  await click("Закрыть");
   await nav("Летопись");
   await text("Исполнение указов");
   await text("Риски и возможности");
@@ -176,18 +206,24 @@ try {
   await page.keyboard.press("F5");
   await text("Быстрое сохранение записано.");
   await page.keyboard.press("F9");
-  await page.locator("path[data-province=nov0]").waitFor();
+  await page
+    .getByRole("heading", { name: "История державы", exact: true })
+    .waitFor();
   await stop();
   await page.goto(await launch());
   await click("Продолжить игру");
-  await page.locator("path[data-province=nov0]").waitFor();
+  await page
+    .getByRole("heading", { name: "История державы", exact: true })
+    .waitFor();
   await text("Скалицкие");
   await page.locator(".date strong").filter({ hasText: "Март 1401" }).waitFor();
   await click("Меню кампании");
   await click("Архив · сохранение и загрузка");
   await page.locator("input[type=file]").setInputFiles(savePath);
   await page.locator("dialog").waitFor({ state: "detached" });
-  await page.locator("path[data-province=nov0]").waitFor();
+  await page
+    .getByRole("heading", { name: "История державы", exact: true })
+    .waitFor();
   for (const [width, height] of [
     [1280, 800],
     [1920, 1080],
@@ -207,6 +243,27 @@ try {
         .isVisible(),
     );
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileInput = page.getByLabel("Распоряжение государя", { exact: true });
+  assert.ok(await mobileInput.isVisible());
+  assert.ok(
+    await mobileInput.evaluate(
+      (el) => el.getBoundingClientRect().bottom <= innerHeight,
+    ),
+  );
+  if (
+    await page.getByRole("button", { name: "Скрыть уведомление" }).isVisible()
+  )
+    await page.getByRole("button", { name: "Скрыть уведомление" }).click();
+  await page.screenshot({ path: path.join(shots, "story-mobile.png") });
+  await click("Разделы державы");
+  await primary("Атлас");
+  await page.locator("path[data-province=nov0]").waitFor();
+  await click("Разделы державы");
+  await primary("Государство");
+  await page
+    .getByRole("heading", { name: "Государство", exact: true })
+    .waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "PASS · главное меню, настройки, модификация, создание, 18 разделов, атлас, пакет, расчёт года, доклад, договор, F5/F9, архив, импорт/экспорт, перезапуск службы, 6 размеров окна. Ошибок страницы: 0.",

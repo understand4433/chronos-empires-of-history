@@ -1,3 +1,4 @@
+import { recognizedDecrees } from "../src/game/orders.ts";
 import { randomUUID } from "node:crypto";
 import { updateUsage } from "./usage.mjs";
 import { eventBrief } from "../src/game/eventBrief.ts";
@@ -25,27 +26,9 @@ export function parseAdvice(content, allowed) {
     throw Error("Советник предложил недоступный указ");
   return data.ids;
 }
-const dictionary = {
-  school: /школ|грамот|училищ/i,
-  academy: /академ|университет/i,
-  clinic: /лечеб|медиц|больниц/i,
-  road: /дорог|тракт/i,
-  granary: /зерн|житниц/i,
-  port: /порт|подворье/i,
-  watch: /стен|оборон/i,
-  survey: /кадастр|землемер/i,
-  press: /книгопечат/i,
-  mechanics: /механик/i,
-  taxdown: /снизить налог|снижение налог/i,
-  taxup: /повысить налог|увеличить налог/i,
-  repay: /долг/i,
-  reserve: /пополнить резерв/i,
-  release: /открыть резерв/i,
-};
 export function localAdvice(text, allowed) {
-  const ids = Object.entries(dictionary)
-    .filter(([id, re]) => allowed.includes(id) && re.test(text))
-    .map(([id]) => id)
+  const ids = recognizedDecrees(text)
+    .filter((id) => allowed.includes(id))
     .slice(0, 4);
   if (!ids.length)
     throw Error(

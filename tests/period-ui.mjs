@@ -46,6 +46,12 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const button = (name) => page.getByRole("button", { name, exact: true });
+  const main = (s) =>
+    page
+      .locator(".sidebar")
+      .getByRole("button", { name: s, exact: true })
+      .click();
+  const eventChoices = page.locator(".event-scene .scene-choices button");
   async function narrowDialog() {
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(
@@ -66,23 +72,23 @@ try {
   await page
     .getByRole("heading", { name: "Государственный совет", exact: true })
     .waitFor();
-  await narrowDialog();
+  await button("Государственный совет").click();
+  await page.locator(".counsel-tabs").scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(shots, "council.png") });
-  await button("Сохранить политику").click();
   await page.getByLabel("Длительность хода").selectOption("1200");
   await button("Завершить ход").click();
-  await page.locator("dialog .turn-summary").waitFor();
+  await page.locator(".event-scene .turn-summary").waitFor();
   assert.match(
-    await page.locator("dialog .turn-summary").innerText(),
-    /1 месяц/,
+    await page.locator(".event-scene .turn-summary").innerText(),
+    /1 мес/,
   );
-  await narrowDialog();
+  await page.locator(".event-scene").scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(shots, "event.png") });
   await stop();
   await page.goto(await start());
   await button("Продолжить игру").click();
-  await button("Созвать совет").click();
-  await page.locator("dialog .actions button").last().click();
+  await button("К срочному решению").click();
+  await eventChoices.last().click();
   await page.locator(".next").filter({ hasText: "Продолжить ход" }).waitFor();
   await page.screenshot({ path: path.join(shots, "period.png") });
   await page.locator(".next").click();
@@ -93,13 +99,17 @@ try {
   await button("Приостановить").click();
   await page.locator(".next").click();
   await button("Пропустить анимацию").click();
-  await page.locator("dialog .turn-summary").waitFor();
-  await page.locator("dialog .actions button").last().click();
+  await page.locator(".event-scene .turn-summary").waitFor();
+  await eventChoices.last().click();
   await button("Завершить досрочно").click();
   await page
     .locator(".turn-progress-meta")
     .filter({ hasText: "Осталось: 0 мес." })
     .waitFor();
+  await page
+    .getByRole("button", { name: "Читать доклад", exact: true })
+    .last()
+    .click();
   await page
     .getByRole("heading", { name: "Государственный доклад", exact: true })
     .waitFor();
@@ -108,12 +118,48 @@ try {
   await button("Показатели").click();
   await page.screenshot({ path: path.join(shots, "indicators.png") });
   await button("Следующий совет →").click();
+  const input = page.getByLabel("Распоряжение государя");
+  await input.fill("Освободить крестьян");
+  await button("Разобрать распоряжение").click();
   await page
-    .getByText("Произвольное распоряжение государя", { exact: true })
-    .click();
-  await page.getByLabel("Текст распоряжения").fill("Открыть школу");
-  await button("Разобрать распоряжение локально").click();
-  await button("Подписать пакет").click();
+    .getByRole("alert")
+    .filter({ hasText: "Статус крепостных" })
+    .waitFor();
+  await input.fill("Открыть школу");
+  await button("Разобрать распоряжение").click();
+  await page
+    .locator(".order-scene")
+    .getByText("250 ₽ сейчас", { exact: true })
+    .waitFor();
+  assert.equal(await page.locator(".proj-mini").count(), 0);
+  await page.locator(".order-scene .scene-choices").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(shots, "order.png") });
+  await button("Подписать распоряжение").click();
+  await page.locator(".spoken-entry").getByText("Открыть школу").waitFor();
+  await page.getByRole("button", { name: "Казначей", exact: true }).click();
+  await button("Оставить политику").click();
+  await page
+    .locator("#court-council")
+    .getByText(/Доверие 46/)
+    .waitFor();
+  await input.fill("Начать переговоры с Тверью");
+  await button("Разобрать распоряжение").click();
+  await page
+    .locator(".order-scene")
+    .getByText("300 ₽ сейчас", { exact: true })
+    .waitFor();
+  await button("Подписать распоряжение").click();
+  await page
+    .locator(".spoken-entry")
+    .getByText("Начать переговоры с Тверью", { exact: true })
+    .waitFor();
+  await stop();
+  await page.goto(await start());
+  await button("Продолжить игру").click();
+  await page
+    .locator(".spoken-entry")
+    .getByText("Начать переговоры с Тверью", { exact: true })
+    .waitFor();
   await page
     .locator(".proj-mini")
     .filter({ hasText: "Учредить городскую школу" })
@@ -142,14 +188,16 @@ try {
   }
   await page.goto(await start());
   await button("Продолжить игру").click();
+  await main("Атлас");
   const region = page.locator(
     "path[data-province=" + campaign.wars[0].claim + "]",
   );
   await region.waitFor({ state: "attached" });
   const before = await region.getAttribute("fill");
   assert.equal(await region.getAttribute("data-owner"), "mos");
-  await button("Созвать совет").click();
-  await page.locator(".event-folio > .actions button").first().click();
+  await button("К срочному решению").click();
+  await eventChoices.first().click();
+  await main("Атлас");
   const conquered = page.locator(
     "path[data-province=" + campaign.wars[0].claim + "][data-owner=nov]",
   );
@@ -160,6 +208,7 @@ try {
   await stop();
   await page.goto(await start());
   await button("Продолжить игру").click();
+  await main("Атлас");
   await conquered.waitFor({ state: "attached" });
   assert.equal(await region.getAttribute("fill"), after);
   await stop();
@@ -184,17 +233,56 @@ try {
   }
   await page.goto(await start());
   await button("Продолжить игру").click();
+  await main("Атлас");
   await page
     .locator("path[data-province=pol1][data-owner=" + newId + "]")
     .waitFor({ state: "attached" });
   assert.ok(await page.locator("text[data-country=" + newId + "]").count());
-  await page
-    .locator(".sidebar")
-    .getByRole("button", { name: "Государственное устройство", exact: true })
-    .click();
+  await main("Государство");
+  await page.locator(".state-group").first().locator("summary").click();
+  await button("Государственное устройство").click();
   await page.getByText("Герб, знамя и титул", { exact: true }).click();
   await page.getByLabel("Титул правителя").waitFor();
   await page.screenshot({ path: path.join(shots, "founded-state.png") });
+  await button("Меню кампании").click();
+  await button("В главное меню").click();
+  await button("Новая кампания").click();
+  await page.getByLabel("Seed мира").fill("515");
+  await button("Начать кампанию").click();
+  await page.getByLabel("Длительность хода").selectOption("1200");
+  await button("Завершить ход").click();
+  const target = page.locator(".date strong").filter({ hasText: "Март 1500" });
+  const urgent = page.locator(".event-scene");
+  const resume = page.locator(".next").filter({ hasText: "Продолжить ход" });
+  let decisions = 0;
+  while (decisions < 100) {
+    await Promise.race([target.waitFor(), urgent.waitFor()]);
+    if (await urgent.isVisible()) {
+      await eventChoices.last().click();
+      decisions++;
+      await urgent.waitFor({ state: "hidden" });
+      if (await target.isVisible()) break;
+      await resume.click();
+    } else break;
+    // Fast-forward recalculates through precisely the same engine as the animation.
+    await Promise.race([
+      button("Пропустить анимацию").waitFor(),
+      urgent.waitFor(),
+      target.waitFor(),
+    ]);
+    if (await button("Пропустить анимацию").isVisible())
+      await button("Пропустить анимацию").click();
+  }
+  await target.waitFor();
+  await page
+    .getByRole("heading", { name: "Доклад за завершённый период", exact: true })
+    .waitFor();
+  assert.ok(decisions > 1);
+  console.log(
+    "PASS · 1200 месяцев основной лентой, принятых решений " +
+      decisions +
+      ", исходная цель март 1500.",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "PASS · seed 515, целевая дата, перезапуск на событии, явное решение, продолжение, повторная остановка, досрочное завершение, новый цвет и владелец после мира и перезапуска, управление новой державой после загрузки.",
