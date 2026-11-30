@@ -1,10 +1,12 @@
 # Chronos: Empires of History
 
-Русскоязычная однопользовательская историческая стратегия для Windows x64. В локальной версии 0.6.0 «Эпоха Петра» новая игра сразу начинается 1 января 1705 года в Москве. Игрок ведёт Русское царство через советы, переговоры, указы и последствия решений. Симуляция, шрифты, музыка, карта и сохранения работают офлайн.
+Русскоязычная однопользовательская историческая стратегия для Windows x64. В версии 0.6.0 «Эпоха Петра» новая игра сразу начинается 1 января 1705 года в Москве. Игрок ведёт Русское царство через советы, переговоры, указы и последствия решений. Симуляция, шрифты, музыка, карта и сохранения работают офлайн.
 
-## Локальная сборка 0.6.0
+## Скачать 0.6.0 для Windows x64
 
-Установщик `Chronos-Setup.exe` и переносная папка `Chronos-Windows` создаются скриптом `scripts/windows.ps1`. Порядок запуска и требования описаны ниже.
+- [Установщик](https://github.com/understand4433/chronos-empires-of-history/releases/download/v0.6.0/Chronos-Setup.exe)
+- [Переносной ZIP](https://github.com/understand4433/chronos-empires-of-history/releases/download/v0.6.0/Chronos-Windows-x64.zip)
+- [Контрольные суммы SHA-256](https://github.com/understand4433/chronos-empires-of-history/releases/download/v0.6.0/SHA256SUMS.txt)
 
 ## Опубликованные выпуски
 
@@ -12,6 +14,7 @@
 
 | Версия | Выпуск |
 | --- | --- |
+| 0.6.0 | [Эпоха Петра](https://github.com/understand4433/chronos-empires-of-history/releases/tag/v0.6.0) |
 | 0.3.0 | [История державы](https://github.com/understand4433/chronos-empires-of-history/releases/tag/v0.3.0) |
 | 0.2.1 | [Historical Calibration](https://github.com/understand4433/chronos-empires-of-history/releases/tag/v0.2.1) |
 | 0.2.0 | [The Living World](https://github.com/understand4433/chronos-empires-of-history/releases/tag/v0.2.0) |
